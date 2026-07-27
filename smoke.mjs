@@ -34,8 +34,12 @@ const cy = box.y + box.height / 2;
 
 const shot = (n) => page.screenshot({ path: `${OUT}-${n}.png` });
 
-// ---- エリア 1：ドアまで歩いてキックする ----
+// ---- 最初のクリックはポインタロックの取得に使われる ----
+// ヘッドレスではロックが成立しないため、少し待って
+// カーソル方式へフォールバックさせる
 await page.mouse.move(cx + 200, cy);
+await page.mouse.click(cx + 200, cy);
+await page.waitForTimeout(1000);
 await shot('01-start');
 
 // 上へ移動してドアの高さまで行く

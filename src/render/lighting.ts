@@ -14,8 +14,13 @@ import type { Camera } from './camera';
 import type { Light } from '../world/types';
 import type { Theme } from '../levels/schema';
 
-/** ライトマップの解像度スケール。低いほど速いがにじむ */
-const SCALE = 0.34;
+/**
+ * ライトマップの解像度スケール。
+ * 描画先が既に低解像度（およそ 640x360）なので、
+ * さらに落とすと光の縁が画面のドットより粗くなってちらつく。
+ * 等倍で作り、拡大時の補間も切ってドットの粒を揃える。
+ */
+const SCALE = 1;
 
 export class Lighting {
   private canvas: HTMLCanvasElement;
@@ -99,7 +104,7 @@ export class Lighting {
     target.setTransform(1, 0, 0, 1, 0, 0);
     target.globalCompositeOperation = 'multiply';
     target.globalAlpha = 1;
-    target.imageSmoothingEnabled = true;
+    target.imageSmoothingEnabled = false;
     target.drawImage(this.canvas, 0, 0, viewW, viewH);
     target.globalCompositeOperation = 'source-over';
     target.restore();

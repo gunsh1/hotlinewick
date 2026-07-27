@@ -37,14 +37,15 @@ function paramsFor(type: EnemyType): TypeParams {
     case 'melee':
       return { preferred: 0, tooClose: 0, speedMul: T.enemy.meleeChargeMul, charges: true };
     case 'shotgun':
-      return { preferred: 130, tooClose: 55, speedMul: 1.05, charges: false };
+      return { preferred: 105, tooClose: 45, speedMul: 1.05, charges: false };
     case 'rifle':
-      return { preferred: 340, tooClose: 240, speedMul: 0.9, charges: false };
+      // 最も遠いが、それでも画面の縦半分（180）に収まる範囲に留める
+      return { preferred: 250, tooClose: 175, speedMul: 0.9, charges: false };
     case 'smg':
-      return { preferred: 195, tooClose: 110, speedMul: 1.0, charges: false };
+      return { preferred: 155, tooClose: 85, speedMul: 1.0, charges: false };
     case 'heavy':
       // 装甲があるので前に出てくる。速度は遅い
-      return { preferred: 150, tooClose: 0, speedMul: T.enemy.heavySpeedMul, charges: false };
+      return { preferred: 120, tooClose: 0, speedMul: T.enemy.heavySpeedMul, charges: false };
     case 'pistol':
     default:
       return {

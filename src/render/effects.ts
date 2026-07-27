@@ -1,14 +1,19 @@
 /**
  * エフェクト。
+ *
  * 企画書 12 章の要求は「攻撃結果を瞬間的に判断できること」なので、
  * 見栄えより見分けやすさを優先する。特に防弾スーツへの着弾は
  * 通常被弾（赤い血）と別の色・形（白青い火花＋リング）にする。
+ *
+ * ドット絵に合わせ、粒子はすべて整数座標の四角ドットで描く。
+ * 半透明のグラデーションは使わない（低解像度では濁って見えるだけ）。
  */
 
 import { T } from '../config/tuning';
 import type { FxEvent } from '../core/events';
 import { Rng } from '../core/rng';
 import type { Theme } from '../levels/schema';
+import { PixelBuf, shade } from './pixel';
 
 type PKind = 'blood' | 'spark' | 'glass' | 'casing' | 'smoke' | 'ring' | 'flash';
 
@@ -21,8 +26,6 @@ interface Particle {
   life: number;
   maxLife: number;
   size: number;
-  angle: number;
-  spin: number;
   drag: number;
   color: string;
 }
@@ -31,28 +34,30 @@ export class Effects {
   private parts: Particle[] = [];
   private rng = new Rng(0xc0ffee);
 
-  /** 血だまりなどの永続デカール */
+  /** 血だまりなどの永続デカール。ワールド解像度で 1 枚持つ */
   private decals: HTMLCanvasElement | null = null;
   private decalCtx: CanvasRenderingContext2D | null = null;
-  private decalOx = 0;
-  private decalOy = 0;
 
-  /** マズルフラッシュ等の一時的な光源（lighting が読む） */
-  transientLights: { x: number; y: number; r: number; color: string; life: number; max: number }[] = [];
+  transientLights: {
+    x: number;
+    y: number;
+    r: number;
+    color: string;
+    life: number;
+    max: number;
+  }[] = [];
 
-  /** このフレームで発生したカメラシェイク量 */
   shake = 0;
-  /** このフレームで要求されたヒットストップ */
   hitStop = 0;
 
-  initDecals(w: number, h: number, ox = 0, oy = 0): void {
+  initDecals(w: number, h: number): void {
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.ceil(w));
     c.height = Math.max(1, Math.ceil(h));
     this.decals = c;
-    this.decalCtx = c.getContext('2d');
-    this.decalOx = ox;
-    this.decalOy = oy;
+    const ctx = c.getContext('2d');
+    if (ctx) ctx.imageSmoothingEnabled = false;
+    this.decalCtx = ctx;
   }
 
   clear(): void {
@@ -66,8 +71,7 @@ export class Effects {
   }
 
   private add(p: Particle): void {
-    // 上限。パーティクルが増えすぎてフレームが落ちる方が体験を壊す
-    if (this.parts.length > 900) this.parts.shift();
+    if (this.parts.length > 700) this.parts.shift();
     this.parts.push(p);
   }
 
@@ -78,22 +82,20 @@ export class Effects {
         this.transientLights.push({
           x: fx.x,
           y: fx.y,
-          r: 130 * fx.power,
+          r: 90 * fx.power,
           color: '#ffd9a0',
           life: 0.06,
           max: 0.06,
         });
         this.add({
           kind: 'flash',
-          x: fx.x,
-          y: fx.y,
-          vx: 0,
-          vy: 0,
+          x: fx.x + Math.cos(fx.angle) * 3,
+          y: fx.y + Math.sin(fx.angle) * 3,
+          vx: Math.cos(fx.angle) * 40,
+          vy: Math.sin(fx.angle) * 40,
           life: 0.05,
           maxLife: 0.05,
-          size: 13 * fx.power,
-          angle: fx.angle,
-          spin: 0,
+          size: 3 * fx.power,
           drag: 0,
           color: '#fff0c0',
         });
@@ -103,18 +105,16 @@ export class Effects {
             kind: 'smoke',
             x: fx.x,
             y: fx.y,
-            vx: Math.cos(a) * r.range(60, 190),
-            vy: Math.sin(a) * r.range(60, 190),
-            life: r.range(0.15, 0.32),
-            maxLife: 0.32,
-            size: r.range(3, 6),
-            angle: 0,
-            spin: 0,
+            vx: Math.cos(a) * r.range(40, 130),
+            vy: Math.sin(a) * r.range(40, 130),
+            life: r.range(0.12, 0.26),
+            maxLife: 0.26,
+            size: 2,
             drag: 5,
             color: '#8a7f74',
           });
         }
-        this.shake += 1.6 * fx.power;
+        this.shake += 1.1 * fx.power;
         break;
       }
 
@@ -124,13 +124,11 @@ export class Effects {
           kind: 'casing',
           x: fx.x,
           y: fx.y,
-          vx: Math.cos(a) * r.range(90, 190),
-          vy: Math.sin(a) * r.range(90, 190),
+          vx: Math.cos(a) * r.range(60, 130),
+          vy: Math.sin(a) * r.range(60, 130),
           life: T.fx.casingLife,
           maxLife: T.fx.casingLife,
-          size: 2.4,
-          angle: r.range(0, 6.28),
-          spin: r.range(-16, 16),
+          size: 1,
           drag: 6.5,
           color: '#d8b45a',
         });
@@ -145,18 +143,16 @@ export class Effects {
             kind: 'spark',
             x: fx.x,
             y: fx.y,
-            vx: Math.cos(a) * r.range(90, 320),
-            vy: Math.sin(a) * r.range(90, 320),
-            life: r.range(0.08, 0.2),
-            maxLife: 0.2,
-            size: r.range(1.2, 2.4),
-            angle: 0,
-            spin: 0,
+            vx: Math.cos(a) * r.range(60, 210),
+            vy: Math.sin(a) * r.range(60, 210),
+            life: r.range(0.07, 0.18),
+            maxLife: 0.18,
+            size: 1,
             drag: 9,
             color: '#ffe6a8',
           });
         }
-        this.shake += 0.8 * fx.power;
+        this.shake += 0.6 * fx.power;
         break;
       }
 
@@ -168,29 +164,27 @@ export class Effects {
             kind: 'blood',
             x: fx.x,
             y: fx.y,
-            vx: Math.cos(a) * r.range(80, 420) * fx.power,
-            vy: Math.sin(a) * r.range(80, 420) * fx.power,
-            life: r.range(0.2, 0.55),
-            maxLife: 0.55,
-            size: r.range(1.8, 4.2),
-            angle: 0,
-            spin: 0,
+            vx: Math.cos(a) * r.range(50, 260) * fx.power,
+            vy: Math.sin(a) * r.range(50, 260) * fx.power,
+            life: r.range(0.18, 0.5),
+            maxLife: 0.5,
+            size: r.next() > 0.6 ? 2 : 1,
             drag: 5.5,
             color: theme.blood,
           });
         }
-        this.paintDecal(fx.x, fx.y, 13 * fx.power, theme.blood, 0.55);
-        this.shake += 2.2 * fx.power;
+        this.paintBlood(fx.x, fx.y, 9 * fx.power, theme.blood);
+        this.shake += 1.8 * fx.power;
         this.hitStop = Math.max(this.hitStop, T.fx.hitStopKill);
         break;
       }
 
       case 'suitHit': {
-        // 通常被弾と明確に区別する：白青い火花 + リング
+        // 通常被弾と明確に区別する：白青い火花 + 広がるリング
         this.transientLights.push({
           x: fx.x,
           y: fx.y,
-          r: 95,
+          r: 66,
           color: '#bfe4ff',
           life: 0.1,
           max: 0.1,
@@ -203,9 +197,7 @@ export class Effects {
           vy: 0,
           life: 0.22,
           maxLife: 0.22,
-          size: 8,
-          angle: 0,
-          spin: 0,
+          size: 5,
           drag: 0,
           color: '#9fd8ff',
         });
@@ -215,18 +207,16 @@ export class Effects {
             kind: 'spark',
             x: fx.x,
             y: fx.y,
-            vx: Math.cos(a) * r.range(140, 400),
-            vy: Math.sin(a) * r.range(140, 400),
-            life: r.range(0.1, 0.26),
-            maxLife: 0.26,
-            size: r.range(1.2, 2.2),
-            angle: 0,
-            spin: 0,
+            vx: Math.cos(a) * r.range(90, 260),
+            vy: Math.sin(a) * r.range(90, 260),
+            life: r.range(0.08, 0.22),
+            maxLife: 0.22,
+            size: 1,
             drag: 8,
             color: '#dff0ff',
           });
         }
-        this.shake += 3.4 * fx.power;
+        this.shake += 2.6 * fx.power;
         break;
       }
 
@@ -239,13 +229,11 @@ export class Effects {
           vy: 0,
           life: 0.4,
           maxLife: 0.4,
-          size: 16,
-          angle: 0,
-          spin: 0,
+          size: 9,
           drag: 0,
           color: '#ff7a3c',
         });
-        this.shake += 6;
+        this.shake += 5;
         break;
       }
 
@@ -256,18 +244,16 @@ export class Effects {
             kind: 'glass',
             x: fx.x,
             y: fx.y,
-            vx: Math.cos(a) * r.range(120, 440),
-            vy: Math.sin(a) * r.range(120, 440),
-            life: r.range(0.3, 0.8),
-            maxLife: 0.8,
-            size: r.range(2, 5),
-            angle: r.range(0, 6.28),
-            spin: r.range(-12, 12),
+            vx: Math.cos(a) * r.range(80, 280),
+            vy: Math.sin(a) * r.range(80, 280),
+            life: r.range(0.25, 0.7),
+            maxLife: 0.7,
+            size: r.next() > 0.5 ? 2 : 1,
             drag: 4,
             color: '#bfe8ff',
           });
         }
-        this.shake += 3;
+        this.shake += 2.4;
         break;
       }
 
@@ -278,18 +264,16 @@ export class Effects {
             kind: 'smoke',
             x: fx.x,
             y: fx.y,
-            vx: Math.cos(a) * r.range(80, 260),
-            vy: Math.sin(a) * r.range(80, 260),
-            life: r.range(0.2, 0.5),
-            maxLife: 0.5,
-            size: r.range(3, 8),
-            angle: 0,
-            spin: 0,
+            vx: Math.cos(a) * r.range(50, 170),
+            vy: Math.sin(a) * r.range(50, 170),
+            life: r.range(0.18, 0.45),
+            maxLife: 0.45,
+            size: 3,
             drag: 4,
             color: '#9a8f84',
           });
         }
-        this.shake += 8;
+        this.shake += 6;
         break;
       }
 
@@ -302,13 +286,11 @@ export class Effects {
           vy: 0,
           life: 0.2,
           maxLife: 0.2,
-          size: 10,
-          angle: 0,
-          spin: 0,
+          size: 6,
           drag: 0,
           color: '#ffffff',
         });
-        this.shake += 2 * fx.power;
+        this.shake += 1.6 * fx.power;
         break;
       }
 
@@ -320,44 +302,46 @@ export class Effects {
             kind: 'blood',
             x: fx.x,
             y: fx.y,
-            vx: Math.cos(a) * r.range(120, 520),
-            vy: Math.sin(a) * r.range(120, 520),
-            life: r.range(0.25, 0.7),
-            maxLife: 0.7,
-            size: r.range(2, 5),
-            angle: 0,
-            spin: 0,
+            vx: Math.cos(a) * r.range(80, 330),
+            vy: Math.sin(a) * r.range(80, 330),
+            life: r.range(0.2, 0.6),
+            maxLife: 0.6,
+            size: r.next() > 0.5 ? 2 : 1,
             drag: 5,
             color: theme.blood,
           });
         }
-        this.paintDecal(fx.x, fx.y, 26, theme.blood, 0.6);
-        this.shake += 9;
+        this.paintBlood(fx.x, fx.y, 17, theme.blood);
+        this.shake += 7;
         this.hitStop = Math.max(this.hitStop, T.fx.hitStopFinish);
         break;
       }
     }
   }
 
-  private paintDecal(x: number, y: number, r: number, color: string, alpha: number): void {
+  /** 血だまり。円をいくつか重ねたドット模様で描く */
+  private paintBlood(x: number, y: number, r: number, color: string): void {
     const ctx = this.decalCtx;
     if (!ctx) return;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    const cx = x - this.decalOx;
-    const cy = y - this.decalOy;
-    // 円をいくつか重ねて有機的な形にする
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    for (let i = 0; i < 4; i++) {
+    const size = Math.ceil(r * 2.6);
+    const buf = new PixelBuf(size, size);
+    const c = size / 2;
+    const dark = shade(color, 0.55);
+    buf.circle(c, c, r, dark);
+    for (let i = 0; i < 5; i++) {
       const a = this.rng.range(0, 6.28);
       const d = this.rng.range(0, r * 0.9);
-      ctx.moveTo(cx + Math.cos(a) * d + r * 0.6, cy + Math.sin(a) * d);
-      ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, this.rng.range(r * 0.3, r * 0.7), 0, Math.PI * 2);
+      buf.circle(c + Math.cos(a) * d, c + Math.sin(a) * d, this.rng.range(r * 0.35, r * 0.7), dark);
     }
-    ctx.fill();
-    ctx.restore();
+    // 中心を少し明るく
+    buf.circle(c, c, r * 0.55, shade(color, 0.75));
+    // 飛び散り
+    for (let i = 0; i < 10; i++) {
+      const a = this.rng.range(0, 6.28);
+      const d = this.rng.range(r, r * 1.25);
+      buf.rect(c + Math.cos(a) * d, c + Math.sin(a) * d, 1, 1, dark);
+    }
+    ctx.drawImage(buf.toCanvas(), Math.round(x - c), Math.round(y - c));
   }
 
   update(dt: number): void {
@@ -372,7 +356,6 @@ export class Effects {
       p.vy *= k;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.angle += p.spin * dt;
     }
     let w = 0;
     for (let i = 0; i < this.parts.length; i++) {
@@ -392,82 +375,57 @@ export class Effects {
 
   drawDecals(ctx: CanvasRenderingContext2D): void {
     if (!this.decals) return;
-    ctx.drawImage(this.decals, this.decalOx, this.decalOy);
+    ctx.drawImage(this.decals, 0, 0);
   }
 
+  /** すべて整数座標の四角ドットで描く */
   draw(ctx: CanvasRenderingContext2D): void {
     for (const p of this.parts) {
       const t = p.life / p.maxLife;
-      ctx.save();
-      switch (p.kind) {
-        case 'ring': {
-          ctx.globalAlpha = t;
-          ctx.strokeStyle = p.color;
-          ctx.lineWidth = 2.5 * t + 0.5;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size * (2.2 - t * 1.2), 0, Math.PI * 2);
-          ctx.stroke();
-          break;
+      const x = Math.round(p.x);
+      const y = Math.round(p.y);
+
+      if (p.kind === 'ring') {
+        const rad = Math.round(p.size * (2.4 - t * 1.4));
+        ctx.fillStyle = p.color;
+        // 8 方向 + 中間で円を粗く描く（低解像度ではこれで十分読める）
+        const steps = Math.max(8, rad * 4);
+        for (let i = 0; i < steps; i++) {
+          const a = (i / steps) * Math.PI * 2;
+          ctx.fillRect(x + Math.round(Math.cos(a) * rad), y + Math.round(Math.sin(a) * rad), 1, 1);
         }
-        case 'flash': {
-          ctx.globalAlpha = t;
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.angle);
-          ctx.fillStyle = p.color;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(p.size * 1.9, -p.size * 0.5);
-          ctx.lineTo(p.size * 2.4, 0);
-          ctx.lineTo(p.size * 1.9, p.size * 0.5);
-          ctx.closePath();
-          ctx.fill();
-          break;
-        }
-        case 'spark': {
-          ctx.globalAlpha = t;
-          ctx.strokeStyle = p.color;
-          ctx.lineWidth = p.size;
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p.x - p.vx * 0.012, p.y - p.vy * 0.012);
-          ctx.stroke();
-          break;
-        }
-        case 'glass': {
-          ctx.globalAlpha = Math.min(1, t * 1.4);
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.angle);
-          ctx.fillStyle = p.color;
-          ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
-          break;
-        }
-        case 'casing': {
-          ctx.globalAlpha = Math.min(1, t * 4);
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.angle);
-          ctx.fillStyle = p.color;
-          ctx.fillRect(-1.6, -0.9, 3.2, 1.8);
-          break;
-        }
-        case 'smoke': {
-          ctx.globalAlpha = t * 0.35;
-          ctx.fillStyle = p.color;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size * (2 - t), 0, Math.PI * 2);
-          ctx.fill();
-          break;
-        }
-        case 'blood':
-        default: {
-          ctx.globalAlpha = Math.min(1, t * 2);
-          ctx.fillStyle = p.color;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-          ctx.fill();
-          break;
-        }
+        continue;
       }
-      ctx.restore();
+
+      if (p.kind === 'flash') {
+        ctx.fillStyle = p.color;
+        const s = Math.max(1, Math.round(p.size));
+        ctx.fillRect(x - s, y - s, s * 2, s * 2);
+        ctx.fillRect(x - s - 1, y, 1, 1);
+        ctx.fillRect(x + s, y, 1, 1);
+        continue;
+      }
+
+      if (p.kind === 'spark') {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(x, y, 1, 1);
+        // 進行方向に 1px の尾
+        ctx.fillRect(x - Math.sign(Math.round(p.vx * 0.02)), y - Math.sign(Math.round(p.vy * 0.02)), 1, 1);
+        continue;
+      }
+
+      if (p.kind === 'smoke') {
+        // 消えかけは疎らに（ディザ風）
+        if (t < 0.5 && ((x + y) & 1) === 0) continue;
+        ctx.fillStyle = p.color;
+        const s = Math.max(1, Math.round(p.size * (1.6 - t)));
+        ctx.fillRect(x - (s >> 1), y - (s >> 1), s, s);
+        continue;
+      }
+
+      ctx.fillStyle = p.color;
+      const s = Math.max(1, Math.round(p.size));
+      ctx.fillRect(x, y, s, s);
     }
   }
 }

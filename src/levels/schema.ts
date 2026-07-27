@@ -98,7 +98,9 @@ export const THEMES: Record<ThemeId, Theme> = {
   nightclub: {
     id: 'nightclub',
     name: 'NIGHTCLUB',
-    floor: '#38224c',
+    // 床は彩度を落として暗めに、壁は鮮やかで明るく。
+    // この明度差がないと部屋の形が読めず、キャラクターも床に埋もれる
+    floor: '#2b2338',
     floorAlt: '#5a3a7860',
     wall: '#6a3a8e',
     wallEdge: '#ff2e88',
@@ -113,9 +115,9 @@ export const THEMES: Record<ThemeId, Theme> = {
   underground: {
     id: 'underground',
     name: 'UNDERGROUND',
-    floor: '#1e2a22',
+    floor: '#1e241f',
     floorAlt: '#33473a60',
-    wall: '#37503f',
+    wall: '#3c5844',
     wallEdge: '#3dff9e',
     ambient: 0.26,
     ambientColor: '#0a1a12',
@@ -128,9 +130,9 @@ export const THEMES: Record<ThemeId, Theme> = {
   museum: {
     id: 'museum',
     name: 'MUSEUM',
-    floor: '#333a58',
+    floor: '#2d3145',
     floorAlt: '#4b5480a0',
-    wall: '#5c6590',
+    wall: '#616a96',
     wallEdge: '#e8e2ff',
     ambient: 0.42,
     ambientColor: '#1a2044',

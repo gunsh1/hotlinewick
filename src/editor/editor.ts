@@ -70,10 +70,17 @@ export class Editor {
 
   onTestPlay: ((data: LevelData) => void) | null = null;
 
-  constructor(world: World, cam: Camera, canvas: HTMLCanvasElement, ui: HTMLElement) {
-    this.world = world;
-    this.cam = cam;
-    this.canvas = canvas;
+  /** 表示 px → 内部バッファ px の換算に必要なので Game ごと受け取る */
+  private game: { world: World; renderer: { camera: Camera; canvas: HTMLCanvasElement; pixelScale: number } };
+
+  constructor(
+    game: { world: World; renderer: { camera: Camera; canvas: HTMLCanvasElement; pixelScale: number } },
+    ui: HTMLElement,
+  ) {
+    this.game = game;
+    this.world = game.world;
+    this.cam = game.renderer.camera;
+    this.canvas = game.renderer.canvas;
     this.ui = ui;
     this.data = emptyLevel();
     this.buildUi();
@@ -102,9 +109,11 @@ export class Editor {
 
   private mouseWorld(e: MouseEvent): { x: number; y: number } {
     const r = this.canvas.getBoundingClientRect();
+    // 表示座標 → 表示キャンバス px → 内部バッファ px → ワールド
     const sx = ((e.clientX - r.left) / r.width) * this.canvas.width;
     const sy = ((e.clientY - r.top) / r.height) * this.canvas.height;
-    return this.cam.screenToWorld(sx, sy);
+    const s = this.game.renderer.pixelScale;
+    return this.cam.screenToWorld(sx / s, sy / s);
   }
 
   // ---------------------------------------------------------------- 入力
@@ -147,7 +156,8 @@ export class Editor {
 
       if (this.panning) {
         const r = this.canvas.getBoundingClientRect();
-        const scale = this.canvas.width / r.width / this.cam.zoom;
+        const scale =
+          this.canvas.width / r.width / this.game.renderer.pixelScale / this.cam.zoom;
         this.cam.x = this.panStart.camx - (e.clientX - this.panStart.x) * scale;
         this.cam.y = this.panStart.camy - (e.clientY - this.panStart.y) * scale;
         return;

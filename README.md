@@ -5,6 +5,7 @@
 企画書は [hotline_wick.txt](hotline_wick.txt)。
 
 TypeScript + Canvas2D。追加ライブラリなし（Vite / vitest / playwright は開発用のみ）。
+グラフィックはすべてコードで生成したドット絵で、画像ファイルを一枚も使わない。
 
 ## 起動
 
@@ -23,9 +24,16 @@ npm run smoke    # 実ブラウザで操作して例外と描画を確認（要 
 
 ## 操作
 
+**キャンバスをクリックするとマウスがロックされる。** 照準はカーソル位置ではなく
+**プレイヤーを中心とした円周上**を回る。マウスを横に振ると照準が円周を滑り、
+向いている方向へ押しても回らない（ハンドルを回す感触）。
+画面端やウィンドウ外にカーソルが逃げないので、振り向きが途中で止まらない。
+ESC でロックが外れ、再度クリックで復帰する。ロックできない環境では
+カーソル方向から自動でフォールバックし、挙動は同じになる。
+
 ```
 WASD          移動
-マウス        照準
+マウス        照準（ロック / 円周上を回る）
 
 左クリック    攻撃 ─ 銃あり・遠距離   → 射撃
                    ├ 銃あり・密着     → 銃口逸らし → 至近射撃
@@ -88,11 +96,34 @@ F1 デバッグ表示   F2 レベルエディタ   F3 難易度切替   F4 音�
 
 ガラスは見えるが弾は通る。家具は隠れられるが見える。この非対称が戦闘の判断を作る。
 
+**描画は低解像度バッファ + 整数倍拡大**（[src/render/renderer.ts](src/render/renderer.ts)）。
+およそ 640x360 の内部バッファへ描き、整数倍で引き伸ばす。
+等倍で描いてから縮小してもドット絵にはならない（アンチエイリアスが乗るだけ）。
+カメラの平行移動も整数ピクセルに丸める。丸めないとカメラが動くたびに
+全ドットが滲んで硬い輪郭が消える。
+
+**スプライトは全部コードで焼く**（[src/render/spritegen.ts](src/render/spritegen.ts)）。
+16 方向ぶんを、画像回転ではなく**方向ごとに直接ラスタライズ**する。
+画像を回転させると斜め方向でドットが潰れるため。
+[src/render/pixel.ts](src/render/pixel.ts) がピクセルを 1 個ずつ置くラスタライザで、
+輪郭・リムライト・落ち影もここで付ける。HUD の文字も
+[src/render/font.ts](src/render/font.ts) の 5x7 ビットマップフォントで、
+画面の中でそこだけ質感が浮かないようにしてある。
+
 **ライトは環境にしか乗せない**（[src/render/lighting.ts](src/render/lighting.ts)）。
 床・壁・家具だけを multiply で色付けし、キャラクター・武器・弾は常に明るいまま描く。
 企画書 7 章の「一目で敵・武器・危険方向を認識できる視認性」と
 8 章のネオン・ノワールを両立させるため、光を情報の遮蔽には使わない。
 俯瞰キーでステージ全体を見渡せる仕様とも矛盾しない。
+
+同じ理由で**床の模様は意図的に弱くしてある**。床は画面の大半を占めるので、
+模様を強くするとその上に乗る敵と武器の視認性を直接殺す。
+場所の印象は照明の色と、まばらに置くアクセントで作る。
+
+**敵は被り物で見分ける**。上から見ると顔は見えないので、
+ヘルメット（重装）/ つば付き帽子（ショットガン）/ ニット帽（ライフル）/
+バンダナ（近接）/ ヘッドセット（SMG）で、色に頼らず形だけで区別できるようにしている。
+企画書 9 章「シルエット・武器・服装で人物を識別する」への回答。
 
 **状況自動判定は 1 ファイルに集約**（[src/systems/interact.ts](src/systems/interact.ts)）。
 6 ボタン構成の最大のリスクは誤爆（掴みたいのに殴る）。判定を集約し、
@@ -111,7 +142,8 @@ src/
   entities/   factory
   systems/    player shooting bullets actions gunfu damage sound interact
               ai/senses ai/brain ai/alert
-  render/     renderer camera lighting sprites effects hud debug
+  render/     renderer camera lighting effects hud debug
+              pixel spritegen tiles font       ← ドット絵の生成一式
   audio/      engine sfx music bridge     ← 外部ファイルなしで全合成
   levels/     schema loader campaign data/m1_nightclub data/m2_underground data/m3_museum
   editor/     editor.ts                   ← F2 のブラウザ内エディタ

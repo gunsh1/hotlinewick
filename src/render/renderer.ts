@@ -1,67 +1,118 @@
 /**
- * 描画統括。レイヤの順序が視認性を決める。
+ * 描画統括。
  *
- *   1. 床 + 血痕デカール
- *   2. ガラス / 家具 / 壁 / ドア          ← ここまでが「環境」
- *   3. ライトマップを multiply で合成      ← 環境だけを色付けする
- *   4. ネオンの縁を加算合成
- *   5. 死体 / 落ちている武器 / 敵 / プレイヤー / 弾 / パーティクル ← 常に明るいまま
- *   6. HUD
+ * ドット絵にするため、まず低解像度の内部バッファ（およそ 640x360）へ
+ * 描き、それを整数倍で拡大して表示する。等倍で描いてから縮小しても
+ * ドット絵にはならない（アンチエイリアスが掛かるだけ）。
+ *
+ * レイヤの順序が視認性を決める：
+ *   1. 床タイル + 血痕
+ *   2. 家具 / ガラス / 壁 / ドア                  ← ここまでが「環境」
+ *   3. ライトマップを multiply で合成             ← 環境だけを色付けする
+ *   4. ネオンの縁を加算
+ *   5. 死体 / 武器 / 敵 / プレイヤー / 弾 / 粒子  ← 常に明るいまま
  *
  * 5 にライトを乗せないのが要点。暗い部屋でも敵と武器は必ず見える。
  */
 
-import { getWeapon } from '../config/weapons';
+import { getWeapon, isGun } from '../config/weapons';
+import { T } from '../config/tuning';
 import type { World } from '../world/world';
 import type { Theme } from '../levels/schema';
 import { Camera } from './camera';
 import { Effects } from './effects';
 import { Lighting } from './lighting';
-import {
-  drawCorpse,
-  drawDoor,
-  drawDoorHint,
-  drawEnemy,
-  drawFurniture,
-  drawGlass,
-  drawPickup,
-  drawPlayer,
-} from './sprites';
 import { rectsOverlap } from '../world/collision';
 import { resolveSpace } from '../systems/interact';
+import { charSprite, dirIndex, exitSprite, pickupSprite, reticleSprite, SPRITE, weaponSprite } from './spritegen';
+import { doorSprite, floorPattern, furnitureSprite, wallPattern } from './tiles';
+import { shade } from './pixel';
+import { doorRect } from '../world/world';
+
+/** 内部バッファの目標の高さ。ここが実質のドットの粗さを決める */
+const TARGET_H = 360;
 
 export class Renderer {
+  /** 表示用キャンバス */
   canvas: HTMLCanvasElement;
+  private outCtx: CanvasRenderingContext2D;
+
+  /** 内部の低解像度バッファ */
+  buffer: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
+
   camera = new Camera();
   effects = new Effects();
   lighting = new Lighting();
 
+  /** 表示 1px あたりの内部 px 数（整数） */
+  pixelScale = 2;
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    const c = canvas.getContext('2d', { alpha: false });
-    if (!c) throw new Error('2D context unavailable');
-    this.ctx = c;
+    const oc = canvas.getContext('2d', { alpha: false });
+    if (!oc) throw new Error('2D context unavailable');
+    this.outCtx = oc;
+
+    this.buffer = document.createElement('canvas');
+    const bc = this.buffer.getContext('2d', { alpha: false });
+    if (!bc) throw new Error('2D context unavailable');
+    this.ctx = bc;
   }
 
   resize(): void {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.floor(this.canvas.clientWidth * dpr);
-    const h = Math.floor(this.canvas.clientHeight * dpr);
+    const w = Math.max(1, Math.floor(this.canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.floor(this.canvas.clientHeight * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) {
-      this.canvas.width = Math.max(1, w);
-      this.canvas.height = Math.max(1, h);
+      this.canvas.width = w;
+      this.canvas.height = h;
     }
-    this.camera.setViewport(this.canvas.width, this.canvas.height);
+
+    // 整数倍にしないとドットの大きさが揃わない
+    this.pixelScale = Math.max(1, Math.round(h / TARGET_H));
+    const bw = Math.ceil(w / this.pixelScale);
+    const bh = Math.ceil(h / this.pixelScale);
+    if (this.buffer.width !== bw || this.buffer.height !== bh) {
+      this.buffer.width = bw;
+      this.buffer.height = bh;
+    }
+    this.camera.setViewport(bw, bh);
   }
 
-  draw(world: World, theme: Theme, time: number): void {
+  /** 表示座標 → 内部バッファ座標 */
+  displayToBuffer(x: number, y: number): { x: number; y: number } {
+    return { x: x / this.pixelScale, y: y / this.pixelScale };
+  }
+
+  /** 内部バッファを表示キャンバスへ拡大転送する */
+  present(): void {
+    const o = this.outCtx;
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    o.imageSmoothingEnabled = false;
+    o.globalCompositeOperation = 'source-over';
+    o.globalAlpha = 1;
+    o.drawImage(
+      this.buffer,
+      0,
+      0,
+      this.buffer.width,
+      this.buffer.height,
+      0,
+      0,
+      this.buffer.width * this.pixelScale,
+      this.buffer.height * this.pixelScale,
+    );
+  }
+
+  draw(world: World, theme: Theme, time: number, aimAngle: number): void {
     const ctx = this.ctx;
     const cam = this.camera;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.buffer.width;
+    const H = this.buffer.height;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#05040a';
@@ -73,62 +124,51 @@ export class Renderer {
     ctx.save();
     cam.apply(ctx);
 
-    // 床
-    ctx.fillStyle = theme.floor;
+    const fp = floorPattern(ctx, theme);
+    ctx.fillStyle = fp ?? theme.floor;
     ctx.fillRect(world.bounds.x, world.bounds.y, world.bounds.w, world.bounds.h);
-
-    // 床のグリッド（広さの把握を助ける）
-    ctx.strokeStyle = theme.floorAlt;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    const GRID = 80;
-    for (let x = world.bounds.x; x <= world.bounds.x + world.bounds.w; x += GRID) {
-      ctx.moveTo(x, world.bounds.y);
-      ctx.lineTo(x, world.bounds.y + world.bounds.h);
-    }
-    for (let y = world.bounds.y; y <= world.bounds.y + world.bounds.h; y += GRID) {
-      ctx.moveTo(world.bounds.x, y);
-      ctx.lineTo(world.bounds.x + world.bounds.w, y);
-    }
-    ctx.stroke();
 
     this.effects.drawDecals(ctx);
 
-    // 脱出地点
     if (world.exit) {
       const done = world.aliveEnemies() === 0;
-      ctx.save();
-      ctx.globalAlpha = done ? 0.55 + 0.25 * Math.sin(time * 5) : 0.18;
-      ctx.fillStyle = done ? '#4affa0' : '#6a6a80';
-      ctx.beginPath();
-      ctx.arc(world.exit.x, world.exit.y, world.exit.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = done ? 1 : 0.4;
-      ctx.strokeStyle = done ? '#4affa0' : '#6a6a80';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.restore();
+      const s = exitSprite();
+      ctx.globalAlpha = done ? 0.75 + 0.25 * Math.sin(time * 6) : 0.28;
+      ctx.drawImage(s, Math.round(world.exit.x - s.width / 2), Math.round(world.exit.y - s.height / 2));
+      ctx.globalAlpha = 1;
     }
 
     for (const f of world.furniture) {
       if (!rectsOverlap(f.rect, view)) continue;
-      drawFurniture(ctx, f, theme);
-    }
-    for (const g of world.glass) {
-      if (!rectsOverlap(g.rect, view)) continue;
-      drawGlass(ctx, g, theme);
+      const spr = furnitureSprite(f.kind, Math.round(f.rect.w), Math.round(f.rect.h));
+      ctx.drawImage(spr, Math.round(f.rect.x), Math.round(f.rect.y));
     }
 
-    // 壁
+    for (const g of world.glass) {
+      if (!rectsOverlap(g.rect, view)) continue;
+      this.drawGlass(ctx, g.rect, g.broken, theme);
+    }
+
+    const wp = wallPattern(ctx, theme);
     for (const w of world.walls) {
       if (!rectsOverlap(w, view)) continue;
-      ctx.fillStyle = theme.wall;
-      ctx.fillRect(w.x, w.y, w.w, w.h);
+      const x = Math.round(w.x);
+      const y = Math.round(w.y);
+      const ww = Math.round(w.w);
+      const wh = Math.round(w.h);
+      ctx.fillStyle = wp ?? theme.wall;
+      ctx.fillRect(x, y, ww, wh);
+      // 上端の明かり / 下端の影で厚みを出す
+      ctx.fillStyle = shade(theme.wall, 1.45);
+      ctx.fillRect(x, y, ww, 1);
+      ctx.fillStyle = shade(theme.wall, 0.55);
+      ctx.fillRect(x, y + wh - 1, ww, 1);
+      ctx.fillRect(x + ww - 1, y, 1, wh);
     }
 
     for (const d of world.doors) {
       if (!d.alive) continue;
-      drawDoor(ctx, d, theme);
+      this.drawDoor(ctx, d);
     }
 
     ctx.restore();
@@ -137,85 +177,291 @@ export class Renderer {
     const lights = [...world.lights, Lighting.playerLight(world.player.x, world.player.y, theme)];
     this.lighting.composite(ctx, cam, lights, this.effects.transientLights, theme, time, W, H);
 
-    // ---- 4. ネオンの縁（加算） ----
+    // ---- 4. ネオンの縁（加算・1px）----
     ctx.save();
     cam.apply(ctx);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.5;
-    ctx.strokeStyle = theme.wallEdge;
-    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = theme.wallEdge;
     for (const w of world.walls) {
       if (!rectsOverlap(w, view)) continue;
-      ctx.strokeRect(w.x + 0.5, w.y + 0.5, w.w - 1, w.h - 1);
+      const x = Math.round(w.x);
+      const y = Math.round(w.y);
+      const ww = Math.round(w.w);
+      const wh = Math.round(w.h);
+      ctx.fillRect(x, y, ww, 1);
+      ctx.fillRect(x, y + wh - 1, ww, 1);
+      ctx.fillRect(x, y, 1, wh);
+      ctx.fillRect(x + ww - 1, y, 1, wh);
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     ctx.restore();
 
-    // ---- 5. エンティティ（ライトを乗せない） ----
+    // ---- 5. エンティティ ----
     ctx.save();
     cam.apply(ctx);
 
-    for (const c of world.corpses) drawCorpse(ctx, c, theme);
-    for (const p of world.pickups) {
-      if (!p.alive) continue;
-      drawPickup(ctx, p, time);
+    for (const c of world.corpses) {
+      const kind = c.type === 'player' ? 'player' : c.type;
+      this.blit(ctx, charSprite(kind, 'corpse', dirIndex(c.angle)), c.x, c.y);
     }
 
-    // 投擲中の武器
+    for (const p of world.pickups) {
+      if (!p.alive) continue;
+      const def = getWeapon(p.weapon.id);
+      if (def.category === 'fists') continue;
+      // 拾えることが分かるよう、足元に小さな光の点を置く
+      const blink = 0.5 + 0.5 * Math.sin(time * 4 + p.id);
+      ctx.globalAlpha = 0.25 + 0.3 * blink;
+      ctx.fillStyle = theme.accent2;
+      ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 3, 3);
+      ctx.globalAlpha = 1;
+      this.blit(ctx, pickupSprite(def.id, dirIndex(p.angle)), p.x, p.y);
+      // 弾切れは一目で分かるように
+      if (def.magSize > 0 && p.weapon.ammo === 0 && p.weapon.spareMags === 0) {
+        ctx.fillStyle = '#ff4a4a';
+        const px = Math.round(p.x);
+        const py = Math.round(p.y) - 8;
+        ctx.fillRect(px - 2, py - 2, 5, 1);
+        ctx.fillRect(px - 2, py + 2, 5, 1);
+      }
+    }
+
     for (const t of world.thrown) {
       if (!t.alive) continue;
-      const def = getWeapon(t.weapon.id);
-      ctx.save();
-      ctx.translate(t.x, t.y);
-      ctx.rotate(t.angle);
-      ctx.fillStyle = def.color;
-      ctx.fillRect(-def.visualLength / 2, -2, def.visualLength, 4);
-      ctx.restore();
+      this.blit(ctx, pickupSprite(t.weapon.id, dirIndex(t.angle)), t.x, t.y);
     }
 
     // キック可能なドアの強調（Space が何をするかを示す）
     if (world.player.alive) {
       const sp = resolveSpace(world);
-      if (sp.kind === 'doorKick') drawDoorHint(ctx, sp.door);
+      if (sp.kind === 'doorKick') {
+        const r = doorRect(sp.door);
+        ctx.strokeStyle = '#ffd24a';
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 0.5 + 0.4 * Math.sin(time * 9);
+        ctx.strokeRect(Math.round(r.x) - 1.5, Math.round(r.y) - 1.5, Math.round(r.w) + 3, Math.round(r.h) + 3);
+        ctx.globalAlpha = 1;
+      }
     }
 
     for (const e of world.enemies) {
       if (!e.alive) continue;
-      drawEnemy(ctx, e, e.id === world.player.shieldId);
+      this.drawEnemy(ctx, world, e, time);
     }
 
-    if (world.player.alive) drawPlayer(ctx, world.player, theme);
+    if (world.player.alive) this.drawPlayer(ctx, world, theme);
 
     // 弾。見えないと避けられないので必ず明るく描く
-    ctx.lineCap = 'round';
     for (const b of world.bullets) {
       if (!b.alive) continue;
-      const tailX = b.x - b.vx * 0.014;
-      const tailY = b.y - b.vy * 0.014;
-      ctx.strokeStyle = b.fromPlayer ? '#ffffff' : '#ff9a3c';
-      ctx.lineWidth = 2.6;
-      ctx.globalAlpha = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(tailX, tailY);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      const x = Math.round(b.x);
+      const y = Math.round(b.y);
+      const tx = Math.round(b.x - b.vx * 0.012);
+      const ty = Math.round(b.y - b.vy * 0.012);
+      ctx.fillStyle = b.fromPlayer ? '#fff6d0' : '#ff9a3c';
+      ctx.fillRect(x - 1, y - 1, 2, 2);
+      ctx.fillStyle = b.fromPlayer ? '#8a8470' : '#8a5a24';
+      ctx.fillRect(tx, ty, 1, 1);
+      ctx.fillRect(Math.round((x + tx) / 2), Math.round((y + ty) / 2), 1, 1);
     }
-    ctx.lineCap = 'butt';
 
     this.effects.draw(ctx);
 
+    // 照準のレティクル。プレイヤーを中心とした円周上に乗る
+    if (world.player.alive) {
+      const rx = world.player.x + Math.cos(aimAngle) * T.aim.radius;
+      const ry = world.player.y + Math.sin(aimAngle) * T.aim.radius;
+      const def = getWeapon(world.player.weapon.id);
+      // 銃口から伸びる細い点線。射線が読める
+      ctx.fillStyle = isGun(def) ? theme.accent : '#ffffff';
+      ctx.globalAlpha = 0.35;
+      const steps = Math.floor(T.aim.radius / 8);
+      for (let i = 2; i < steps; i++) {
+        const d = (i / steps) * T.aim.radius;
+        ctx.fillRect(
+          Math.round(world.player.x + Math.cos(aimAngle) * d),
+          Math.round(world.player.y + Math.sin(aimAngle) * d),
+          1,
+          1,
+        );
+      }
+      ctx.globalAlpha = 1;
+      this.blit(ctx, reticleSprite(), rx, ry);
+    }
+
     ctx.restore();
 
-    // ---- ビネット（雰囲気だけ。中心は暗くしない） ----
+    // ---- ビネット（雰囲気だけ。中心は暗くしない）----
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.36, W / 2, H / 2, Math.max(W, H) * 0.72);
+    const vg = ctx.createRadialGradient(
+      W / 2,
+      H / 2,
+      Math.min(W, H) * 0.4,
+      W / 2,
+      H / 2,
+      Math.max(W, H) * 0.7,
+    );
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.45)');
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  /** スプライトを中心合わせで整数座標に貼る */
+  private blit(ctx: CanvasRenderingContext2D, spr: HTMLCanvasElement, x: number, y: number): void {
+    ctx.drawImage(spr, Math.round(x) - SPRITE / 2, Math.round(y) - SPRITE / 2);
+  }
+
+  private drawPlayer(ctx: CanvasRenderingContext2D, world: World, theme: Theme): void {
+    const p = world.player;
+    const d = dirIndex(p.angle);
+    const variant = p.guarding ? 'guard' : 'idle';
+    this.blit(ctx, charSprite('player', variant, d), p.x, p.y);
+    const def = getWeapon(p.weapon.id);
+    if (def.category !== 'fists') {
+      this.blit(ctx, weaponSprite(def.id, d), p.x, p.y);
+    }
+
+    // ガードの構え具合と残り耐久を、体の前の弧の色で示す
+    if (p.guarding) {
+      const frac = p.suitIntegrity / p.suitMax;
+      const ready = Math.min(1, p.guardRaise / T.suit.raiseTime);
+      const col = frac > 0.5 ? '#9fe8ff' : frac > 0.22 ? '#ffd36a' : '#ff6a4a';
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.35 + 0.55 * ready;
+      const half = (T.suit.frontArcDeg * Math.PI) / 180;
+      const steps = 22;
+      for (let i = 0; i <= steps; i++) {
+        const a = p.angle - half * frac + ((half * frac * 2) * i) / steps;
+        ctx.fillRect(
+          Math.round(p.x + Math.cos(a) * 15),
+          Math.round(p.y + Math.sin(a) * 15),
+          1,
+          1,
+        );
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // 硬直中の表示
+    if (p.recovery > 0 && p.action !== 'none') {
+      ctx.globalAlpha = 0.5 * (p.recovery / Math.max(0.001, p.recoveryTotal));
+      ctx.fillStyle = theme.accent2;
+      ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 17, 3, 1);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  private drawEnemy(ctx: CanvasRenderingContext2D, world: World, e: World['enemies'][number], time: number): void {
+    const d = dirIndex(e.angle);
+    const downed = e.knockdownTimer > 0;
+    const isShield = e.id === world.player.shieldId;
+
+    // 状態リング。巡回=無し / 調査=黄 / 戦闘=赤
+    if (!downed) {
+      let ring: string | null = null;
+      if (e.state === 'combat') ring = '#ff2e4d';
+      else if (e.state === 'investigate' || e.state === 'search') ring = '#ffd24a';
+      if (isShield) ring = '#ffd24a';
+      if (ring) {
+        ctx.fillStyle = ring;
+        ctx.globalAlpha = e.state === 'combat' ? 0.9 : 0.65;
+        const r = 15;
+        for (let i = 0; i < 20; i++) {
+          const a = (i / 20) * Math.PI * 2;
+          ctx.fillRect(Math.round(e.x + Math.cos(a) * r), Math.round(e.y + Math.sin(a) * r), 1, 1);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    this.blit(ctx, charSprite(e.type, downed ? 'down' : 'idle', d), e.x, e.y);
+    if (!downed) {
+      const def = getWeapon(e.weapon.id);
+      if (def.category !== 'fists') this.blit(ctx, weaponSprite(def.id, d), e.x, e.y);
+    }
+
+    // 怯み表示
+    if (e.stunTimer > 0 && !downed) {
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + time * 7;
+        ctx.fillRect(Math.round(e.x + Math.cos(a) * 16), Math.round(e.y + Math.sin(a) * 16) - 2, 2, 2);
+      }
+    }
+    // 振りかぶり：当たる範囲を出す
+    if (e.attackWindup > 0) {
+      ctx.fillStyle = '#ff5a3c';
+      ctx.globalAlpha = 0.85;
+      const steps = 14;
+      for (let i = 0; i <= steps; i++) {
+        const a = e.angle - 0.8 + (1.6 * i) / steps;
+        ctx.fillRect(
+          Math.round(e.x + Math.cos(a) * T.enemy.meleeReach),
+          Math.round(e.y + Math.sin(a) * T.enemy.meleeReach),
+          1,
+          1,
+        );
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  private drawGlass(
+    ctx: CanvasRenderingContext2D,
+    r: { x: number; y: number; w: number; h: number },
+    broken: boolean,
+    theme: Theme,
+  ): void {
+    const x = Math.round(r.x);
+    const y = Math.round(r.y);
+    const w = Math.round(r.w);
+    const h = Math.round(r.h);
+
+    if (broken) {
+      // 割れた枠だけ残す
+      ctx.fillStyle = shade(theme.accent2, 0.45);
+      for (let i = 0; i < w; i += 3) ctx.fillRect(x + i, y, 1, 1);
+      for (let i = 0; i < w; i += 3) ctx.fillRect(x + i, y + h - 1, 1, 1);
+      for (let i = 0; i < h; i += 3) ctx.fillRect(x, y + i, 1, 1);
+      for (let i = 0; i < h; i += 3) ctx.fillRect(x + w - 1, y + i, 1, 1);
+      return;
+    }
+
+    ctx.globalAlpha = 0.32;
+    ctx.fillStyle = '#9fdcff';
+    ctx.fillRect(x, y, w, h);
+    ctx.globalAlpha = 1;
+    // 斜めの映り込み
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = '#e8f8ff';
+    for (let i = 0; i < Math.max(w, h); i += 6) {
+      const px = x + (i % Math.max(1, w));
+      const py = y + (i % Math.max(1, h));
+      ctx.fillRect(px, py, 1, 1);
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = theme.accent2;
+    ctx.fillRect(x, y, w, 1);
+    ctx.fillRect(x, y + h - 1, w, 1);
+    ctx.fillRect(x, y, 1, h);
+    ctx.fillRect(x + w - 1, y, 1, h);
+  }
+
+  private drawDoor(ctx: CanvasRenderingContext2D, d: World['doors'][number]): void {
+    const horizontal = Math.abs(Math.cos(d.angle)) > 0.5;
+    const len = Math.max(1, Math.round(d.length));
+    const spr = doorSprite(len, 6, true);
+    ctx.save();
+    ctx.translate(Math.round(d.x), Math.round(d.y));
+    const a = (horizontal ? 0 : Math.PI / 2) + d.swing * d.swingDir * (Math.PI / 2);
+    ctx.rotate(a);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(spr, 0, -3);
     ctx.restore();
   }
 }

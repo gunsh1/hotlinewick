@@ -18,6 +18,7 @@ import { getTheme, type LevelData, type Theme } from './levels/schema';
 import { Renderer } from './render/renderer';
 import { drawHud } from './render/hud';
 import { drawDebugPanel, drawDebugWorld, recordSoundEchoes, updateEchoes } from './render/debug';
+import { warmupSprites } from './render/spritegen';
 import { updateDoors, updateKnockdownSlide, updateThrown } from './systems/actions';
 import { updateEnemies } from './systems/ai/brain';
 import { updateBullets } from './systems/bullets';
@@ -59,6 +60,8 @@ export class Game {
     this.renderer = new Renderer(canvas);
     this.input = input;
     loadDifficulty();
+    // 全方向ぶんのスプライトを先に焼いておく（初回描画のカクつきを避ける）
+    warmupSprites();
   }
 
   get mission(): Mission {
@@ -82,8 +85,11 @@ export class Game {
     loadLevel(this.world, data, 1000 + this.areaIndex * 37 + this.missionIndex * 911);
 
     this.renderer.effects.clear();
-    this.renderer.effects.initDecals(data.w, data.h, 0, 0);
+    this.renderer.effects.initDecals(data.w, data.h);
     this.renderer.camera.snapTo(this.world.player.x, this.world.player.y);
+    // 開始時は前を向かせる（前回の照準を引きずらない）
+    this.input.aimX = Math.cos(this.world.player.angle);
+    this.input.aimY = Math.sin(this.world.player.angle);
 
     this.hitStop = 0;
     this.clearDelay = 0;
@@ -137,10 +143,18 @@ export class Game {
 
     const w = this.world;
 
-    // 照準（ワールド座標）
-    const aim = this.renderer.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
-    this.aimX = aim.x;
-    this.aimY = aim.y;
+    // ---- 照準 ----
+    // ポインタロック中は入力側が持っている向きをそのまま使う。
+    // ロックできていない場合だけ、カーソル位置から向きを求め直す。
+    this.input.sensitivity = T.aim.sensitivity;
+    if (!this.input.locked) {
+      const sp = this.renderer.camera.worldToScreen(w.player.x, w.player.y);
+      const m = this.renderer.displayToBuffer(this.input.mouseX, this.input.mouseY);
+      this.input.syncAimFromCursor(m.x, m.y, sp.x, sp.y);
+    }
+    // 照準は常に「プレイヤーを中心とした円周上の一点」
+    this.aimX = w.player.x + this.input.aimX * T.aim.radius;
+    this.aimY = w.player.y + this.input.aimY * T.aim.radius;
 
     // ---- リトライ ----
     if (this.input.wasPressed('restart')) {
@@ -271,7 +285,7 @@ export class Game {
     }
 
     const theme = this.theme;
-    this.renderer.draw(w, theme, w.time);
+    this.renderer.draw(w, theme, w.time, this.input.aimAngle);
 
     if (this.showDebug) {
       const ctx = this.renderer.ctx;
@@ -285,7 +299,6 @@ export class Game {
       this.renderer.ctx,
       w,
       theme,
-      cam,
       {
         areaName: this.level.name,
         areaIndex: this.overrideLevel ? 0 : this.areaIndex,
@@ -293,26 +306,17 @@ export class Game {
         missionName: this.overrideLevel ? 'EDITOR TEST' : this.mission.name,
         difficultyName: getDifficulty().name,
         showHelp: this.showHelp,
+        needsClick: !this.input.locked && !this.input.lockFailed,
+        retries: this.retries,
       },
       w.time,
     );
-
-    if (this.retries > 0 && !w.cleared) {
-      const ctx = this.renderer.ctx;
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      const s = Math.max(1, Math.min(cam.viewW / 1280, cam.viewH / 720));
-      ctx.font = `${11 * s}px Consolas, monospace`;
-      ctx.fillStyle = '#4a4560';
-      ctx.textAlign = 'left';
-      ctx.fillText(`RETRY ${this.retries}`, 22 * s, 82 * s);
-      ctx.restore();
-    }
   }
 
+  /** 内部バッファへのデバッグ描画。present() の前に呼ぶ */
   drawDebugOverlay(fps: number): void {
     if (!this.showDebug) return;
-    drawDebugPanel(this.renderer.ctx, this.world, this.renderer.camera, fps);
+    drawDebugPanel(this.renderer.ctx, this.world, this.renderer.camera, fps, this.input.locked);
   }
 
   // ---------------------------------------------------------------- その他
