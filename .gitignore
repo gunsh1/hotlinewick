@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.vite/
+*.local
+.DS_Store
+
+# smoke.mjs が吐くスクリーンショット
+shot-*.png
+shot-*.txt

@@ -1,0 +1,265 @@
+/** エンティティ型定義。ECS は使わず、型付き配列 + システム関数で処理する。 */
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** 武器の実体（テーブル定義ではなく「今この手にある一丁」） */
+export interface WeaponInstance {
+  id: string;
+  /** マガジン内の残弾 */
+  ammo: number;
+  /** 予備マガジン本数 */
+  spareMags: number;
+}
+
+export type EnemyType = 'pistol' | 'melee' | 'shotgun' | 'smg' | 'heavy' | 'rifle';
+
+export type AiState =
+  | 'idle'
+  | 'patrol'
+  | 'investigate'
+  | 'search'
+  | 'combat'
+  | 'stunned'
+  | 'knockdown'
+  | 'grabbed';
+
+export interface Player {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  /** 見ている方向（マウス方向） */
+  angle: number;
+  alive: boolean;
+
+  weapon: WeaponInstance;
+
+  /** 行動硬直の残り時間。0 で自由に動ける */
+  recovery: number;
+  recoveryTotal: number;
+  /** 硬直中に再生している行動（描画とキャンセル判定に使う） */
+  action: PlayerAction;
+
+  /** 次に撃てるようになるまで */
+  fireCooldown: number;
+  reloadTimer: number;
+  /** 連射武器の押しっぱなし判定用 */
+  triggerHeld: boolean;
+
+  dashTimer: number;
+  dashCooldown: number;
+  dashDirX: number;
+  dashDirY: number;
+
+  /** 防弾スーツ */
+  suitIntegrity: number;
+  suitMax: number;
+  guarding: boolean;
+  guardRaise: number;
+  suitBroken: boolean;
+  suitBreakTimer: number;
+
+  /** 掴んでいる敵の id。0 なら掴んでいない */
+  shieldId: number;
+  shieldTimer: number;
+  shieldHp: number;
+
+  /** 死亡演出 */
+  deathTimer: number;
+  /** 足音タイマー */
+  footstepTimer: number;
+}
+
+export type PlayerAction =
+  | 'none'
+  | 'melee'
+  | 'pickup'
+  | 'throw'
+  | 'doorKick'
+  | 'deflect'
+  | 'strike'
+  | 'disarm'
+  | 'grab'
+  | 'finish';
+
+export interface Enemy {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  angle: number;
+  alive: boolean;
+
+  type: EnemyType;
+  weapon: WeaponInstance;
+
+  state: AiState;
+  /** 現在の状態に入ってからの経過 */
+  stateTime: number;
+
+  /** 視認してから撃つまでのタイマー */
+  reactionTimer: number;
+  fireCooldown: number;
+  reloadTimer: number;
+  /** バースト射撃の残弾（連射武器がずっと撃ち続けないように） */
+  burstLeft: number;
+  burstPause: number;
+
+  /** 怯み・転倒 */
+  stunTimer: number;
+  knockdownTimer: number;
+
+  /** 近接攻撃の振りかぶり残り時間。> 0 なら攻撃モーション中 */
+  attackWindup: number;
+
+  /** 最後にプレイヤーを見た（または伝えられた）位置と鮮度 */
+  lastKnownX: number;
+  lastKnownY: number;
+  lastKnownAge: number;
+  hasTarget: boolean;
+
+  /** 調査目標 */
+  investigateX: number;
+  investigateY: number;
+
+  /** 巡回 */
+  patrol: { x: number; y: number }[];
+  patrolIndex: number;
+  /** 巡回地点での待機 */
+  waitTimer: number;
+  /** 巡回がない敵が向く既定方向 */
+  homeAngle: number;
+
+  shoutCooldown: number;
+  /** 正面装甲を持つ（heavy） */
+  armored: boolean;
+  /** 掴まれてからの再掴み待ち */
+  regrabCooldown: number;
+  /** プレイヤーが今フレーム視界内にいるか（デバッグ表示用） */
+  seesPlayer: boolean;
+}
+
+export interface Bullet {
+  id: number;
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+  vx: number;
+  vy: number;
+  life: number;
+  /** 発射者 id。自分には当たらない */
+  ownerId: number;
+  fromPlayer: boolean;
+  weaponId: string;
+  suitDamage: number;
+  piercesSuit: boolean;
+  alive: boolean;
+}
+
+/** 床に落ちている武器 */
+export interface Pickup {
+  id: number;
+  x: number;
+  y: number;
+  angle: number;
+  weapon: WeaponInstance;
+  /** 落下直後は拾えない（投げた瞬間に拾い直すのを防ぐ） */
+  settleTimer: number;
+  alive: boolean;
+}
+
+/** 飛んでいる投擲武器 */
+export interface Thrown {
+  id: number;
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+  vx: number;
+  vy: number;
+  spin: number;
+  angle: number;
+  weapon: WeaponInstance;
+  ownerId: number;
+  fromPlayer: boolean;
+  blade: boolean;
+  life: number;
+  alive: boolean;
+}
+
+/** 投げ飛ばされた人間（人間盾の投擲） */
+export interface FlungBody {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  angle: number;
+  life: number;
+  alive: boolean;
+}
+
+export interface Corpse {
+  id: number;
+  x: number;
+  y: number;
+  angle: number;
+  type: EnemyType | 'player';
+  /** 死亡からの経過。演出に使う */
+  age: number;
+  /** 味方が発見済みか（何度も驚かない） */
+  noticed: boolean;
+}
+
+export interface Door {
+  id: number;
+  /** ヒンジ側の座標 */
+  x: number;
+  y: number;
+  /** 閉じている時の向き（ラジアン）。開くとここから ±90 度回る */
+  angle: number;
+  length: number;
+  open: boolean;
+  /** 開閉アニメの進行 0..1 */
+  swing: number;
+  /** 開く方向 +1 / -1 */
+  swingDir: number;
+  alive: boolean;
+}
+
+export interface Glass {
+  id: number;
+  rect: Rect;
+  broken: boolean;
+  /** 破壊演出用 */
+  breakTimer: number;
+}
+
+export interface Furniture {
+  id: number;
+  rect: Rect;
+  /** 見た目の種別 */
+  kind: 'table' | 'sofa' | 'crate' | 'plant' | 'counter';
+}
+
+/** ライト（疑似ライティング用） */
+export interface Light {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  intensity: number;
+  /** 明滅の速さ。0 なら固定 */
+  flicker: number;
+}

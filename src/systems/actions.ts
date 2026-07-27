@@ -1,0 +1,230 @@
+/**
+ * プレイヤーの残りの行動：近接の振り / 投擲 / ドアキック と、
+ * 投擲物の飛翔更新。
+ */
+
+import { T } from '../config/tuning';
+import { getWeapon } from '../config/weapons';
+import { deg, dist2, normAngle } from '../core/math';
+import { createPickup, createThrown } from '../entities/factory';
+import { rayAABB, segmentCircle } from '../world/collision';
+import { doorRect } from '../world/world';
+import type { Door } from '../world/types';
+import type { World } from '../world/world';
+import { killEnemy, startRecovery } from './damage';
+import { knockdown, doRelease } from './gunfu';
+import { emitSound } from './sound';
+
+/**
+ * 近接武器の振り。
+ * 装甲は対弾のものなので、近接は正面からでも通る
+ * （＝重装敵に対する回答が「接近する」になる）。
+ */
+export function doMeleeSwing(world: World): void {
+  const p = world.player;
+  const def = getWeapon(p.weapon.id);
+  const range = def.meleeRange || T.melee.fistRange;
+  const halfArc = deg((def.meleeArcDeg || T.melee.fistArcDeg) / 2);
+
+  emitSound(world, 'melee', p.x, p.y, def.soundRadius || 80, p.id, true);
+  world.events.emitFx('impact', p.x + Math.cos(p.angle) * range * 0.6, p.y + Math.sin(p.angle) * range * 0.6, p.angle, 0.5);
+
+  let hitAny = false;
+  for (const e of world.enemies) {
+    if (!e.alive || e.id === p.shieldId) continue;
+    if (dist2(p.x, p.y, e.x, e.y) > (range + e.radius) * (range + e.radius)) continue;
+    const a = Math.atan2(e.y - p.y, e.x - p.x);
+    if (Math.abs(normAngle(a - p.angle)) > halfArc) continue;
+    killEnemy(world, e, 'melee', a);
+    hitAny = true;
+  }
+
+  startRecovery(world, T.recovery.melee, 'melee');
+  if (hitAny) world.events.emitFx('blood', p.x + Math.cos(p.angle) * 20, p.y + Math.sin(p.angle) * 20, p.angle, 1);
+}
+
+/** 投擲。人間盾を掴んでいる場合は敵ごと投げ飛ばす */
+export function doThrow(world: World): void {
+  const p = world.player;
+
+  if (p.shieldId !== 0) {
+    doRelease(world, true);
+    return;
+  }
+
+  const def = getWeapon(p.weapon.id);
+  if (!def.throwable || def.category === 'fists') return;
+
+  createThrown(world, p.x, p.y, p.angle, { ...p.weapon }, p.id, true);
+  p.weapon = { id: 'fists', ammo: 0, spareMags: 0 };
+  p.reloadTimer = 0;
+  p.fireCooldown = 0;
+  emitSound(world, 'melee', p.x, p.y, 70, p.id, true);
+  startRecovery(world, T.recovery.throw, 'throw');
+}
+
+/**
+ * ドアキック。企画書 4 章の戦闘フローの起点。
+ * ドアを開けるだけでなく「大きな音」と「向こうの敵の転倒」を同時に起こす。
+ */
+export function doDoorKick(world: World, d: Door): void {
+  const p = world.player;
+
+  d.open = true;
+  d.swing = 0;
+  // プレイヤーがいる側と反対へ開く
+  const r = doorRect(d);
+  const cx = r.x + r.w / 2;
+  const cy = r.y + r.h / 2;
+  const horizontal = r.w > r.h;
+  d.swingDir = horizontal ? (p.y < cy ? 1 : -1) : (p.x < cx ? 1 : -1);
+  world.markGeometryDirty();
+
+  world.events.emitFx('doorKick', cx, cy, p.angle, 1.4);
+  emitSound(world, 'doorkick', cx, cy, T.door.kickSoundRadius, p.id, true);
+
+  // ドアの向こう側にいる敵を吹き飛ばす
+  for (const e of world.enemies) {
+    if (!e.alive || e.id === p.shieldId) continue;
+    const d2 = dist2(cx, cy, e.x, e.y);
+    if (d2 > T.door.kickHitRange * T.door.kickHitRange) continue;
+    // プレイヤーと反対側にいるものだけ
+    const side = horizontal ? Math.sign(e.y - cy) !== Math.sign(p.y - cy) : Math.sign(e.x - cx) !== Math.sign(p.x - cx);
+    if (!side) continue;
+    const a = Math.atan2(e.y - cy, e.x - cx);
+    knockdown(world, e, a, T.door.kickKnockback);
+    e.knockdownTimer = T.door.kickKnockdown;
+  }
+
+  startRecovery(world, T.recovery.doorKick, 'doorKick');
+}
+
+/** ドアの開閉アニメ */
+export function updateDoors(world: World, dt: number): void {
+  for (const d of world.doors) {
+    if (!d.alive) continue;
+    if (d.open && d.swing < 1) {
+      d.swing = Math.min(1, d.swing + dt / T.door.swingTime);
+    } else if (!d.open && d.swing > 0) {
+      d.swing = Math.max(0, d.swing - dt / T.door.swingTime);
+    }
+  }
+}
+
+/** 投擲物の飛翔と命中 */
+export function updateThrown(world: World, dt: number): void {
+  for (const t of world.thrown) {
+    if (!t.alive) continue;
+    t.life -= dt;
+    if (t.life <= 0) {
+      land(world, t.x, t.y, t);
+      continue;
+    }
+
+    const speed = Math.hypot(t.vx, t.vy);
+    const dirX = t.vx / speed;
+    const dirY = t.vy / speed;
+    let remaining = speed * dt;
+
+    while (remaining > 0 && t.alive) {
+      const step = Math.min(remaining, 8);
+      remaining -= step;
+      t.px = t.x;
+      t.py = t.y;
+
+      // 壁
+      let bestDist = step;
+      let hitWall = false;
+      for (const r of world.bulletBlockers) {
+        const d = rayAABB(t.x, t.y, dirX, dirY, r);
+        if (d < bestDist) {
+          bestDist = d;
+          hitWall = true;
+        }
+      }
+
+      // 敵
+      const ex = t.x + dirX * step;
+      const ey = t.y + dirY * step;
+      let hitEnemy = null;
+      let hitEnemyDist = bestDist;
+      for (const e of world.enemies) {
+        if (!e.alive || e.id === world.player.shieldId) continue;
+        const p = segmentCircle(t.x, t.y, ex, ey, e.x, e.y, e.radius + 3);
+        if (p < 0) continue;
+        const d = p * step;
+        if (d < hitEnemyDist) {
+          hitEnemyDist = d;
+          hitEnemy = e;
+        }
+      }
+
+      if (hitEnemy) {
+        t.x += dirX * hitEnemyDist;
+        t.y += dirY * hitEnemyDist;
+        const a = Math.atan2(dirY, dirX);
+        if (t.blade && T.throwing.lethalIfBlade) {
+          killEnemy(world, hitEnemy, 'thrown', a);
+          world.events.emitFx('blood', t.x, t.y, a, 1);
+        } else {
+          // 鈍器は気絶させる。ここから奪取やフィニッシュへ繋がる
+          hitEnemy.stunTimer = Math.max(hitEnemy.stunTimer, T.throwing.stunTime);
+          hitEnemy.state = 'stunned';
+          hitEnemy.stateTime = 0;
+          hitEnemy.burstLeft = 0;
+          world.events.emitFx('impact', t.x, t.y, a, 1);
+          emitSound(world, 'melee', t.x, t.y, 130, t.ownerId, t.fromPlayer);
+        }
+        land(world, t.x, t.y, t);
+        break;
+      }
+
+      if (hitWall) {
+        t.x += dirX * bestDist;
+        t.y += dirY * bestDist;
+        world.events.emitFx('impact', t.x, t.y, Math.atan2(-dirY, -dirX), 0.6);
+        land(world, t.x - dirX * 6, t.y - dirY * 6, t);
+        break;
+      }
+
+      t.x = ex;
+      t.y = ey;
+      t.angle += t.spin * dt;
+    }
+  }
+
+  let w = 0;
+  for (let i = 0; i < world.thrown.length; i++) {
+    const t = world.thrown[i];
+    if (t.alive) world.thrown[w++] = t;
+  }
+  world.thrown.length = w;
+}
+
+/** 投擲物が落ちて拾えるようになる */
+function land(world: World, x: number, y: number, t: { alive: boolean; weapon: { id: string; ammo: number; spareMags: number }; angle: number }): void {
+  t.alive = false;
+  if (!T.throwing.dropOnImpact) return;
+  createPickup(world, x, y, { ...t.weapon }, t.angle, 0.15);
+  emitSound(world, 'weapondrop', x, y, 110, 0, false);
+}
+
+/** 転倒して滑っている敵の更新。ぶつかった敵も巻き込む */
+export function updateKnockdownSlide(world: World): void {
+  for (const e of world.enemies) {
+    if (!e.alive || e.knockdownTimer <= 0) continue;
+    const speed = Math.hypot(e.vx, e.vy);
+    if (speed < 20) continue;
+
+    for (const o of world.enemies) {
+      if (o === e || !o.alive || o.knockdownTimer > 0) continue;
+      if (dist2(e.x, e.y, o.x, o.y) > (e.radius + o.radius + 2) ** 2) continue;
+      const a = Math.atan2(o.y - e.y, o.x - e.x);
+      knockdown(world, o, a, speed * 0.55);
+    }
+
+    if (speed > 120) {
+      world.events.emitFx('impact', e.x, e.y, Math.atan2(e.vy, e.vx), 0.4);
+    }
+  }
+}

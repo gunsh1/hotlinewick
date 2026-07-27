@@ -1,0 +1,125 @@
+/** 射撃とリロード。プレイヤーと敵で同じ処理を共有する。 */
+
+import { T } from '../config/tuning';
+import { getWeapon, isGun } from '../config/weapons';
+import { getDifficulty } from '../config/difficulty';
+import { deg } from '../core/math';
+import { createBullet } from '../entities/factory';
+import { lineOfSight } from '../world/collision';
+import type { WeaponInstance } from '../world/types';
+import type { World } from '../world/world';
+import { emitSound } from './sound';
+
+/** Player / Enemy が構造的に満たすインターフェース */
+export interface Shooter {
+  id: number;
+  x: number;
+  y: number;
+  angle: number;
+  weapon: WeaponInstance;
+  fireCooldown: number;
+  reloadTimer: number;
+}
+
+/** 銃口の位置。壁に埋まっている場合は本体中心から撃つ */
+export function muzzlePos(world: World, s: Shooter): { x: number; y: number } {
+  const def = getWeapon(s.weapon.id);
+  const off = 12 + def.visualLength * 0.55;
+  const mx = s.x + Math.cos(s.angle) * off;
+  const my = s.y + Math.sin(s.angle) * off;
+  if (!lineOfSight(s.x, s.y, mx, my, world.bulletBlockers)) {
+    return { x: s.x, y: s.y };
+  }
+  return { x: mx, y: my };
+}
+
+/**
+ * 射撃を試みる。撃てたら true。
+ * 弾切れ・クールダウン中・リロード中は false。
+ */
+export function tryFire(world: World, s: Shooter, fromPlayer: boolean): boolean {
+  const def = getWeapon(s.weapon.id);
+  if (!isGun(def)) return false;
+  if (s.fireCooldown > 0 || s.reloadTimer > 0) return false;
+  if (s.weapon.ammo <= 0) return false;
+
+  s.weapon.ammo--;
+
+  const diff = getDifficulty();
+  const spreadMul = fromPlayer ? 1 : diff.spreadMul;
+  const intervalMul = fromPlayer ? 1 : diff.fireIntervalMul;
+
+  const m = muzzlePos(world, s);
+
+  for (let i = 0; i < def.pellets; i++) {
+    const spread = deg(def.spreadDeg * spreadMul);
+    const a = s.angle + world.rng.spread(spread);
+    createBullet(
+      world,
+      m.x,
+      m.y,
+      a,
+      def.bulletSpeed * world.rng.range(0.97, 1.03),
+      s.id,
+      fromPlayer,
+      def.id,
+      def.suitDamage,
+      def.piercesSuit,
+    );
+  }
+
+  s.fireCooldown = def.fireInterval * intervalMul;
+
+  world.events.emitFx('muzzle', m.x, m.y, s.angle, def.pellets > 1 ? 1.5 : 1);
+  world.events.emitFx('casing', s.x, s.y, s.angle, 1);
+  emitSound(world, def.soundKind, s.x, s.y, def.soundRadius, s.id, fromPlayer, def.id);
+
+  return true;
+}
+
+/** リロード開始。開始できたら true */
+export function startReload(s: Shooter): boolean {
+  const def = getWeapon(s.weapon.id);
+  if (!isGun(def)) return false;
+  if (s.reloadTimer > 0) return false;
+  if (s.weapon.spareMags <= 0) return false;
+  if (s.weapon.ammo >= def.magSize) return false;
+  s.reloadTimer = def.reloadTime;
+  return true;
+}
+
+/** 毎フレーム呼ぶ。リロード完了とクールダウンの消化 */
+export function updateShooter(s: Shooter, dt: number): void {
+  if (s.fireCooldown > 0) s.fireCooldown = Math.max(0, s.fireCooldown - dt);
+  if (s.reloadTimer > 0) {
+    s.reloadTimer -= dt;
+    if (s.reloadTimer <= 0) {
+      s.reloadTimer = 0;
+      const def = getWeapon(s.weapon.id);
+      if (s.weapon.spareMags > 0) {
+        s.weapon.spareMags--;
+        s.weapon.ammo = def.magSize;
+      }
+    }
+  }
+}
+
+/** 撃てる状態か（AI が判断に使う） */
+export function canShoot(s: Shooter): boolean {
+  const def = getWeapon(s.weapon.id);
+  return isGun(def) && s.weapon.ammo > 0 && s.fireCooldown <= 0 && s.reloadTimer <= 0;
+}
+
+/** リロードが必要か */
+export function needsReload(s: Shooter): boolean {
+  const def = getWeapon(s.weapon.id);
+  return isGun(def) && s.weapon.ammo <= 0 && s.weapon.spareMags > 0;
+}
+
+/** 弾も予備も尽きているか（プレイヤーなら投げ捨てる判断材料） */
+export function isDry(s: Shooter): boolean {
+  const def = getWeapon(s.weapon.id);
+  return isGun(def) && s.weapon.ammo <= 0 && s.weapon.spareMags <= 0;
+}
+
+export const RECOVERY = T.recovery;
