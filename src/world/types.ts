@@ -1,5 +1,7 @@
 /** エンティティ型定義。ECS は使わず、型付き配列 + システム関数で処理する。 */
 
+import type { FloorStyle, FurnitureKind } from '../levels/schema';
+
 export interface Rect {
   x: number;
   y: number;
@@ -252,7 +254,15 @@ export interface Furniture {
   id: number;
   rect: Rect;
   /** 見た目の種別 */
-  kind: 'table' | 'sofa' | 'crate' | 'plant' | 'counter';
+  kind: FurnitureKind;
+}
+
+/** 色と柄を持った床の区画。当たり判定は持たない */
+export interface Room {
+  rect: Rect;
+  style: FloorStyle;
+  a: string;
+  b: string;
 }
 
 /** ライト（疑似ライティング用） */

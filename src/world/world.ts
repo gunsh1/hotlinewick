@@ -20,6 +20,7 @@ import type {
   Pickup,
   Player,
   Rect,
+  Room,
   Thrown,
 } from './types';
 import { EventQueue } from '../core/events';
@@ -35,6 +36,7 @@ export function doorRect(d: Door): Rect {
 }
 
 export class World {
+  rooms: Room[] = [];
   walls: Rect[] = [];
   glass: Glass[] = [];
   furniture: Furniture[] = [];
@@ -171,6 +173,7 @@ export class World {
   }
 
   reset(): void {
+    this.rooms = [];
     this.walls = [];
     this.glass = [];
     this.furniture = [];

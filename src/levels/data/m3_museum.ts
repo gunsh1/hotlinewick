@@ -8,6 +8,19 @@
 
 import type { LevelData } from '../schema';
 
+/**
+ * 美術館。白い大理石を基調に、展示室ごとに色を変える。
+ * 明るい床の上で、黒スーツの人物とガラスの青が最も映える構成。
+ */
+const F = {
+  marble: ['#dfe1ea', '#c2c6d6'] as const, // 白い大理石
+  hall: ['#cdd2e0', '#aeb4c8'] as const, // エントランス
+  gold: ['#d4ab52', '#ae8a3c'] as const, // 金の展示室
+  teal: ['#3f9aa8', '#307a86'] as const, // ガラス展示室
+  crimson: ['#a02436', '#7c1a28'] as const, // 赤の間
+  navy: ['#3a4a86', '#2c3a68'] as const, // 青の間
+} as const;
+
 const area1: LevelData = {
   id: 'm3a1',
   name: 'ENTRANCE HALL',
@@ -16,6 +29,12 @@ const area1: LevelData = {
   h: 800,
   start: { x: 680, y: 740, angle: -90 },
   startWeapon: 'silenced',
+  rooms: [
+    { r: [20, 20, 1320, 760], style: 'marble', a: F.hall[0], b: F.hall[1] },
+    { r: [260, 160, 180, 480], style: 'tile', a: F.crimson[0], b: F.crimson[1] },
+    { r: [920, 160, 180, 480], style: 'tile', a: F.navy[0], b: F.navy[1] },
+    { r: [580, 220, 200, 180], style: 'marble', a: F.gold[0], b: F.gold[1] },
+  ],
   walls: [
     [0, 0, 1360, 20],
     [0, 780, 1360, 20],
@@ -79,6 +98,14 @@ const area2: LevelData = {
   h: 820,
   start: { x: 80, y: 410, angle: 0 },
   startWeapon: 'pistol',
+  rooms: [
+    { r: [20, 20, 260, 780], style: 'marble', a: F.marble[0], b: F.marble[1] },
+    { r: [300, 200, 180, 420], style: 'tile', a: F.crimson[0], b: F.crimson[1] },
+    { r: [480, 20, 160, 780], style: 'marble', a: F.hall[0], b: F.hall[1] },
+    { r: [660, 20, 160, 780], style: 'marble', a: F.hall[0], b: F.hall[1] },
+    { r: [840, 200, 240, 420], style: 'tile', a: F.gold[0], b: F.gold[1] },
+    { r: [1100, 20, 300, 780], style: 'tile', a: F.navy[0], b: F.navy[1] },
+  ],
   walls: [
     [0, 0, 1440, 20],
     [0, 800, 1440, 20],
@@ -149,6 +176,15 @@ const area3: LevelData = {
   h: 860,
   start: { x: 80, y: 780, angle: -45 },
   startWeapon: 'shotgun',
+  rooms: [
+    { r: [20, 20, 200, 820], style: 'marble', a: F.marble[0], b: F.marble[1] },
+    { r: [240, 20, 180, 820], style: 'tile', a: F.teal[0], b: F.teal[1] },
+    { r: [440, 20, 180, 820], style: 'marble', a: F.hall[0], b: F.hall[1] },
+    { r: [640, 20, 180, 820], style: 'tile', a: F.navy[0], b: F.navy[1] },
+    { r: [840, 20, 180, 820], style: 'marble', a: F.hall[0], b: F.hall[1] },
+    { r: [1040, 20, 160, 820], style: 'tile', a: F.crimson[0], b: F.crimson[1] },
+    { r: [1220, 20, 160, 820], style: 'tile', a: F.gold[0], b: F.gold[1] },
+  ],
   walls: [
     [0, 0, 1400, 20],
     [0, 840, 1400, 20],
@@ -218,6 +254,15 @@ const area4: LevelData = {
   h: 900,
   start: { x: 700, y: 840, angle: -90 },
   startWeapon: 'pistol',
+  rooms: [
+    { r: [20, 20, 1360, 860], style: 'marble', a: F.marble[0], b: F.marble[1] },
+    // 円形広間の中心。ここだけ金にして視線を集める
+    { r: [340, 180, 720, 540], style: 'tile', a: F.gold[0], b: F.gold[1] },
+    { r: [20, 20, 200, 320], style: 'tile', a: F.crimson[0], b: F.crimson[1] },
+    { r: [1180, 20, 200, 320], style: 'tile', a: F.navy[0], b: F.navy[1] },
+    { r: [20, 560, 200, 320], style: 'tile', a: F.navy[0], b: F.navy[1] },
+    { r: [1180, 560, 200, 320], style: 'tile', a: F.crimson[0], b: F.crimson[1] },
+  ],
   walls: [
     [0, 0, 1400, 20],
     [0, 880, 1400, 20],

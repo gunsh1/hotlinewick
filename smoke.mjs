@@ -134,6 +134,17 @@ await shot('14-editor');
 await page.keyboard.press('F2');
 await page.waitForTimeout(400);
 
+// 全ミッションの見た目を一巡する
+for (let i = 0; i < 13; i++) {
+  await page.keyboard.press('BracketRight');
+  await page.waitForTimeout(260);
+  await page.keyboard.down('ShiftLeft');
+  await page.waitForTimeout(500);
+  await shot(`area-${String(i).padStart(2, '0')}`);
+  await page.keyboard.up('ShiftLeft');
+  await page.waitForTimeout(150);
+}
+
 // ---- 検証 ----
 const stats = await page.evaluate(() => {
   const c = document.getElementById('game');

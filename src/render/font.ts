@@ -131,6 +131,36 @@ export type TextAlign = 'left' | 'center' | 'right';
  * 低解像度キャンバスへ文字を描く。
  * x, y は左上（align により x の意味が変わる）。すべて整数ピクセル。
  */
+/**
+ * 縁取り付きの文字。
+ * 明るい床の上でも沈まないので、スコアのような目立たせたい表示に使う。
+ */
+export function drawTextOutlined(
+  ctx: CanvasRenderingContext2D,
+  s: string,
+  x: number,
+  y: number,
+  color: string,
+  outline: string,
+  scale = 1,
+  align: TextAlign = 'left',
+): void {
+  const o = Math.max(1, Math.round(scale));
+  for (const [dx, dy] of [
+    [-o, 0],
+    [o, 0],
+    [0, -o],
+    [0, o],
+    [-o, -o],
+    [o, -o],
+    [-o, o],
+    [o, o],
+  ]) {
+    drawText(ctx, s, x + dx, y + dy, outline, scale, align);
+  }
+  drawText(ctx, s, x, y, color, scale, align);
+}
+
 export function drawText(
   ctx: CanvasRenderingContext2D,
   s: string,

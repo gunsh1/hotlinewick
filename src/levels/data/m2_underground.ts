@@ -8,6 +8,19 @@
 
 import type { LevelData } from '../schema';
 
+/**
+ * コンチネンタルの地下。バーガンディの絨毯と金、暗い木、
+ * そして裏側のコンクリート。上層の華やかさと地下の無骨さを床で分ける。
+ */
+const F = {
+  carpet: ['#a02436', '#7c1a28'] as const, // 名物の赤絨毯
+  gold: ['#b08a30', '#8a6c24'] as const, // 金の間
+  wood: ['#7d4e2c', '#5f3a20'] as const, // 木張りの廊下
+  concrete: ['#4e535a', '#3e424a'] as const, // 搬入口・機械室
+  tile: ['#3a6a6c', '#2c5254'] as const, // 洗い場のタイル
+  vault: ['#6b5c40', '#544831'] as const, // 金庫室
+} as const;
+
 const area1: LevelData = {
   id: 'm2a1',
   name: 'LOADING BAY',
@@ -16,6 +29,13 @@ const area1: LevelData = {
   h: 800,
   start: { x: 80, y: 400, angle: 0 },
   startWeapon: 'silenced',
+  rooms: [
+    { r: [20, 20, 600, 760], style: 'concrete', a: F.concrete[0], b: F.concrete[1] },
+    { r: [640, 20, 640, 440], style: 'wood', a: F.wood[0], b: F.wood[1] },
+    { r: [780, 20, 300, 240], style: 'carpet', a: F.carpet[0], b: F.carpet[1] },
+    { r: [640, 480, 400, 300], style: 'tile', a: F.tile[0], b: F.tile[1] },
+    { r: [1060, 480, 220, 300], style: 'concrete', a: F.concrete[0], b: F.concrete[1] },
+  ],
   walls: [
     [0, 0, 1300, 20],
     [0, 780, 1300, 20],
@@ -73,12 +93,22 @@ const area1: LevelData = {
 
 const area2: LevelData = {
   id: 'm2a2',
-  name: 'MAINTENANCE CORRIDORS',
+  name: 'SERVICE CORRIDORS',
   theme: 'underground',
   w: 1400,
   h: 860,
   start: { x: 70, y: 780, angle: -90 },
   startWeapon: 'pistol',
+  rooms: [
+    { r: [20, 20, 140, 820], style: 'carpet', a: F.carpet[0], b: F.carpet[1] },
+    { r: [180, 20, 400, 120], style: 'wood', a: F.wood[0], b: F.wood[1] },
+    { r: [180, 160, 400, 380], style: 'tile', a: F.tile[0], b: F.tile[1] },
+    { r: [600, 20, 260, 420], style: 'tile', a: F.gold[0], b: F.gold[1] },
+    { r: [880, 180, 300, 260], style: 'carpet', a: F.carpet[0], b: F.carpet[1] },
+    { r: [1200, 20, 180, 820], style: 'wood', a: F.wood[0], b: F.wood[1] },
+    { r: [180, 560, 620, 280], style: 'concrete', a: F.concrete[0], b: F.concrete[1] },
+    { r: [820, 460, 340, 380], style: 'tile', a: F.gold[0], b: F.gold[1] },
+  ],
   walls: [
     [0, 0, 1400, 20],
     [0, 840, 1400, 20],
@@ -152,12 +182,19 @@ const area2: LevelData = {
 
 const area3: LevelData = {
   id: 'm2a3',
-  name: 'PUMP ROOM',
+  name: 'BOILER ROOM',
   theme: 'underground',
   w: 1320,
   h: 880,
   start: { x: 80, y: 440, angle: 0 },
   startWeapon: 'smg',
+  rooms: [
+    { r: [20, 20, 1280, 200], style: 'wood', a: F.wood[0], b: F.wood[1] },
+    { r: [20, 240, 1280, 380], style: 'concrete', a: F.concrete[0], b: F.concrete[1] },
+    { r: [20, 640, 1280, 200], style: 'tile', a: F.tile[0], b: F.tile[1] },
+    { r: [400, 280, 240, 280], style: 'tile', a: F.gold[0], b: F.gold[1] },
+    { r: [740, 280, 260, 280], style: 'tile', a: F.gold[0], b: F.gold[1] },
+  ],
   walls: [
     [0, 0, 1320, 20],
     [0, 860, 1320, 20],
@@ -219,6 +256,14 @@ const area4: LevelData = {
   h: 820,
   start: { x: 80, y: 700, angle: -45 },
   startWeapon: 'pistol',
+  rooms: [
+    { r: [20, 20, 280, 780], style: 'carpet', a: F.carpet[0], b: F.carpet[1] },
+    { r: [320, 20, 300, 780], style: 'wood', a: F.wood[0], b: F.wood[1] },
+    { r: [660, 160, 500, 520], style: 'tile', a: F.vault[0], b: F.vault[1] },
+    { r: [660, 20, 500, 120], style: 'concrete', a: F.concrete[0], b: F.concrete[1] },
+    { r: [660, 700, 500, 100], style: 'concrete', a: F.concrete[0], b: F.concrete[1] },
+    { r: [1180, 20, 200, 780], style: 'tile', a: F.gold[0], b: F.gold[1] },
+  ],
   walls: [
     [0, 0, 1400, 20],
     [0, 800, 1400, 20],

@@ -22,7 +22,7 @@ import {
   resolveAttack,
   resolveInteract,
 } from '../systems/interact';
-import { drawText, FONT_H, textWidth } from './font';
+import { drawText, drawTextOutlined, FONT_H, textWidth } from './font';
 
 export interface HudInfo {
   areaName: string;
@@ -36,9 +36,11 @@ export interface HudInfo {
   retries: number;
 }
 
-const DIM = '#6a6480';
-const FAINT = '#443f58';
-const TEXT = '#dcd6ea';
+const DIM = '#b8b2c8';
+const FAINT = '#8a8498';
+const TEXT = '#f2eefa';
+/** HUD の縁取り色。明るい床の上でも文字が沈まないようにする */
+const OUTLINE = '#140a18';
 
 export function drawHud(
   ctx: CanvasRenderingContext2D,
@@ -68,18 +70,20 @@ export function drawHud(
   }
 
   // ---- 左上：エリア情報 ----
-  drawText(ctx, `${info.missionName}`, 6, 6, FAINT, 1);
-  drawText(ctx, info.areaName, 6, 16, theme.accent2, 1);
-  drawText(
+  // 床が明るいので、HUD の文字は必ず縁取る
+  drawTextOutlined(ctx, `${info.missionName}`, 6, 6, FAINT, OUTLINE, 1);
+  drawTextOutlined(ctx, info.areaName, 6, 16, theme.accent2, OUTLINE, 1);
+  drawTextOutlined(
     ctx,
     `${info.areaIndex + 1}/${info.areaCount}  ${info.difficultyName}  ENEMIES ${world.aliveEnemies()}`,
     6,
     26,
     DIM,
+    OUTLINE,
     1,
   );
   if (info.retries > 0 && !world.cleared) {
-    drawText(ctx, `RETRY ${info.retries}`, 6, 36, FAINT, 1);
+    drawTextOutlined(ctx, `RETRY ${info.retries}`, 6, 36, FAINT, OUTLINE, 1);
   }
 
   // ---- 左下：スーツ（小さく。大型 HP バーにはしない）----
@@ -98,19 +102,35 @@ export function drawHud(
       : '#2a2440';
     ctx.fillRect(6 + i * (segW + 1), suitY, segW, 3);
   }
-  drawText(ctx, p.suitBroken ? 'SUIT BROKEN' : 'SUIT', 6 + segs * (segW + 1) + 4, suitY - 2, p.suitBroken ? '#ff6a4a' : DIM, 1);
+  drawTextOutlined(
+    ctx,
+    p.suitBroken ? 'SUIT BROKEN' : 'SUIT',
+    6 + segs * (segW + 1) + 4,
+    suitY - 2,
+    p.suitBroken ? '#ff6a4a' : DIM,
+    OUTLINE,
+    1,
+  );
 
   // ---- 左下：武器と残弾 ----
   const def = getWeapon(p.weapon.id);
-  drawText(ctx, def.name, 6, H - 26, theme.accent, 1);
+  drawTextOutlined(ctx, def.name, 6, H - 26, theme.accent, OUTLINE, 1);
 
   if (isGun(def)) {
     const dry = p.weapon.ammo === 0;
     const ammo = `${p.weapon.ammo}`;
-    drawText(ctx, ammo, 6, H - 16, dry ? '#ff4a4a' : TEXT, 2);
+    drawTextOutlined(ctx, ammo, 6, H - 16, dry ? '#ff4a4a' : TEXT, OUTLINE, 2);
     const ax = 6 + textWidth(ammo, 2) + 5;
-    drawText(ctx, `/${def.magSize}`, ax, H - 16 + FONT_H, DIM, 1);
-    drawText(ctx, `MAG x${p.weapon.spareMags}`, ax + 26, H - 16 + FONT_H, p.weapon.spareMags > 0 ? DIM : '#7a3a3a', 1);
+    drawTextOutlined(ctx, `/${def.magSize}`, ax, H - 16 + FONT_H, DIM, OUTLINE, 1);
+    drawTextOutlined(
+      ctx,
+      `MAG x${p.weapon.spareMags}`,
+      ax + 26,
+      H - 16 + FONT_H,
+      p.weapon.spareMags > 0 ? DIM : '#e07070',
+      OUTLINE,
+      1,
+    );
 
     if (p.reloadTimer > 0) {
       const t = 1 - p.reloadTimer / def.reloadTime;
@@ -119,23 +139,24 @@ export function drawHud(
       ctx.fillStyle = theme.accent2;
       ctx.fillRect(6, H - 5, Math.round(70 * t), 2);
     } else if (dry && p.weapon.spareMags === 0) {
-      drawText(ctx, 'THROW IT [F]', 6, H - 6, '#ff4a4a', 1);
+      drawTextOutlined(ctx, 'THROW IT [RMB]', 6, H - 6, '#ff6a5a', OUTLINE, 1);
     }
   } else {
-    drawText(ctx, def.category === 'fists' ? 'UNARMED' : 'MELEE', 6, H - 16, TEXT, 1);
+    drawTextOutlined(ctx, def.category === 'fists' ? 'UNARMED' : 'MELEE', 6, H - 16, TEXT, OUTLINE, 1);
   }
 
-  // ---- 右上：コンボ ----
+  // ---- 右上：スコアとコンボ ----
+  drawTextOutlined(ctx, `${world.score}PTS`, W - 7, 7, theme.accent, '#140a18', 3, 'right');
   if (world.combo > 1 && world.comboTimer > 0) {
     const t = world.comboTimer / 3;
-    const scale = world.combo >= 6 ? 3 : 2;
-    drawText(ctx, `${world.combo}X`, W - 6, 6, theme.accent, scale, 'right');
-    drawText(ctx, 'COMBO', W - 6, 6 + FONT_H * scale + 2, DIM, 1, 'right');
-    const bw = 46;
-    ctx.fillStyle = '#2a2440';
-    ctx.fillRect(W - 6 - bw, 6 + FONT_H * scale + 12, bw, 2);
+    const y0 = 7 + FONT_H * 3 + 5;
+    drawTextOutlined(ctx, `${world.combo}X COMBO`, W - 7, y0, '#ffffff', '#140a18', 2, 'right');
+    const bw = 64;
+    const by = y0 + FONT_H * 2 + 3;
+    ctx.fillStyle = '#140a18';
+    ctx.fillRect(W - 8 - bw, by - 1, bw + 2, 4);
     ctx.fillStyle = theme.accent;
-    ctx.fillRect(W - 6 - bw, 6 + FONT_H * scale + 12, Math.round(bw * Math.min(1, t)), 2);
+    ctx.fillRect(W - 7 - bw, by, Math.round(bw * Math.min(1, t)), 2);
   }
 
   // ---- 下中央：状況判定の表示 ----

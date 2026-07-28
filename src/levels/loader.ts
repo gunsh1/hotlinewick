@@ -1,6 +1,7 @@
 /** LevelData から World を組み立てる。 */
 
 import { deg } from '../core/math';
+import { shade } from '../render/pixel';
 import { createEnemy, createPickup, createPlayer, makeWeapon } from '../entities/factory';
 import type { World } from '../world/world';
 import type { LevelData } from './schema';
@@ -10,6 +11,16 @@ export function loadLevel(world: World, data: LevelData, seed = 12345): void {
   world.rng.reseed(seed);
   world.bounds = { x: 0, y: 0, w: data.w, h: data.h };
 
+  for (const rm of data.rooms ?? []) {
+    world.rooms.push({
+      rect: { x: rm.r[0], y: rm.r[1], w: rm.r[2], h: rm.r[3] },
+      style: rm.style,
+      a: rm.a,
+      // 副色を省略した場合の既定。差が小さいと縞や市松が見えなくなるので
+      // はっきり落とす（参考にしている見た目は縞のコントラストが強い）
+      b: rm.b ?? shade(rm.a, 0.74),
+    });
+  }
   for (const r of data.walls) {
     world.walls.push({ x: r[0], y: r[1], w: r[2], h: r[3] });
   }
@@ -75,6 +86,12 @@ export function serializeLevel(world: World, base: LevelData): LevelData {
     ...base,
     w: world.bounds.w,
     h: world.bounds.h,
+    rooms: world.rooms.map((rm) => ({
+      r: [rm.rect.x, rm.rect.y, rm.rect.w, rm.rect.h] as [number, number, number, number],
+      style: rm.style,
+      a: rm.a,
+      b: rm.b,
+    })),
     walls: world.walls.map((r) => [r.x, r.y, r.w, r.h] as [number, number, number, number]),
     glass: world.glass.map(
       (g) => [g.rect.x, g.rect.y, g.rect.w, g.rect.h] as [number, number, number, number],

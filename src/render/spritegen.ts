@@ -405,10 +405,13 @@ function drawBody(buf: PixelBuf, kind: CharKind, variant: CharVariant, a: number
     arc(buf, x, y, 12.2, a - 1.0, a + 1.0, 0.9, '#8fd0ff');
   }
 
+  // 床が明るく高彩度なので、輪郭と落ち影は強めに入れる。
+  // これが弱いと、赤い絨毯の上の赤系の敵などが床に溶ける
   buf.outline(OUTLINE);
-  buf.rimLight(0, -1, 1.28);
-  buf.rimLight(0, 1, 0.8);
-  buf.dropShadow(1, 2, 95);
+  buf.rimLight(0, -1, 1.3);
+  buf.rimLight(0, 1, 0.78);
+  buf.dropShadow(1, 2, 120);
+  buf.dropShadow(1, 2, 70);
 }
 
 const charCache = new Map<string, HTMLCanvasElement>();

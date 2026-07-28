@@ -12,9 +12,9 @@ export interface Mission {
 }
 
 export const CAMPAIGN: Mission[] = [
-  { id: 'm1', name: 'MISSION 01 — NIGHTCLUB', areas: NIGHTCLUB },
-  { id: 'm2', name: 'MISSION 02 — UNDERGROUND', areas: UNDERGROUND },
-  { id: 'm3', name: 'MISSION 03 — MUSEUM', areas: MUSEUM },
+  { id: 'm1', name: 'MISSION 01 - THE RED CIRCLE', areas: NIGHTCLUB },
+  { id: 'm2', name: 'MISSION 02 - THE CONTINENTAL', areas: UNDERGROUND },
+  { id: 'm3', name: 'MISSION 03 - THE MUSEUM', areas: MUSEUM },
 ];
 
 export function findArea(missionIndex: number, areaIndex: number): LevelData {

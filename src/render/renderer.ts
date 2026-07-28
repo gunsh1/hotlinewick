@@ -5,14 +5,17 @@
  * 描き、それを整数倍で拡大して表示する。等倍で描いてから縮小しても
  * ドット絵にはならない（アンチエイリアスが掛かるだけ）。
  *
- * レイヤの順序が視認性を決める：
- *   1. 床タイル + 血痕
- *   2. 家具 / ガラス / 壁 / ドア                  ← ここまでが「環境」
- *   3. ライトマップを multiply で合成             ← 環境だけを色付けする
- *   4. ネオンの縁を加算
- *   5. 死体 / 武器 / 敵 / プレイヤー / 弾 / 粒子  ← 常に明るいまま
+ * レイヤの順序：
+ *   1. 建物の外側（暗いレンガ）
+ *   2. 部屋ごとの床。色と柄がここで決まる
+ *   3. 血痕などのデカール
+ *   4. 家具 / ガラス / ドア
+ *   5. 壁（明るいクリーム色の帯）
+ *   6. 死体 / 武器 / 敵 / プレイヤー / 弾 / 粒子
+ *   7. ネオンを加算（暗くはしない）
  *
- * 5 にライトを乗せないのが要点。暗い部屋でも敵と武器は必ず見える。
+ * 暗さを一切使わないのが要点。場所の違いは部屋の床色で伝え、
+ * その上に乗る物は輪郭と落ち影で浮かせる。
  */
 
 import { getWeapon, isGun } from '../config/weapons';
@@ -25,7 +28,7 @@ import { Lighting } from './lighting';
 import { rectsOverlap } from '../world/collision';
 import { nearestClosedDoorWithin } from '../systems/interact';
 import { charSprite, dirIndex, exitSprite, pickupSprite, reticleSprite, SPRITE, weaponSprite } from './spritegen';
-import { doorSprite, floorPattern, furnitureSprite, wallPattern } from './tiles';
+import { doorSprite, floorPattern, furnitureSprite, voidPattern, wallSprite } from './tiles';
 import { shade } from './pixel';
 import { doorRect } from '../world/world';
 
@@ -123,14 +126,38 @@ export class Renderer {
 
     const view = cam.visibleRect();
 
-    // ---- 1〜2. 環境 ----
     ctx.save();
     cam.apply(ctx);
 
-    const fp = floorPattern(ctx, theme);
-    ctx.fillStyle = fp ?? theme.floor;
-    ctx.fillRect(world.bounds.x, world.bounds.y, world.bounds.w, world.bounds.h);
+    // ---- 1. 建物の外側 ----
+    const vp = voidPattern(ctx, theme);
+    ctx.fillStyle = vp ?? theme.void;
+    ctx.fillRect(
+      world.bounds.x - 400,
+      world.bounds.y - 400,
+      world.bounds.w + 800,
+      world.bounds.h + 800,
+    );
 
+    // ---- 2. 部屋ごとの床 ----
+    if (world.rooms.length === 0) {
+      const fp = floorPattern(ctx, 'plain', theme.floor, theme.floorAlt);
+      ctx.fillStyle = fp ?? theme.floor;
+      ctx.fillRect(world.bounds.x, world.bounds.y, world.bounds.w, world.bounds.h);
+    } else {
+      for (const rm of world.rooms) {
+        if (!rectsOverlap(rm.rect, view)) continue;
+        const fp = floorPattern(ctx, rm.style, rm.a, rm.b);
+        ctx.save();
+        // 柄を部屋の左上に揃える。部屋ごとに縞の出方が揃って見える
+        ctx.translate(Math.round(rm.rect.x), Math.round(rm.rect.y));
+        ctx.fillStyle = fp ?? rm.a;
+        ctx.fillRect(0, 0, Math.round(rm.rect.w), Math.round(rm.rect.h));
+        ctx.restore();
+      }
+    }
+
+    // ---- 3. 血痕 ----
     this.effects.drawDecals(ctx);
 
     if (world.exit) {
@@ -152,59 +179,20 @@ export class Renderer {
       this.drawGlass(ctx, g.rect, g.broken, theme);
     }
 
-    const wp = wallPattern(ctx, theme);
-    for (const w of world.walls) {
-      if (!rectsOverlap(w, view)) continue;
-      const x = Math.round(w.x);
-      const y = Math.round(w.y);
-      const ww = Math.round(w.w);
-      const wh = Math.round(w.h);
-      ctx.fillStyle = wp ?? theme.wall;
-      ctx.fillRect(x, y, ww, wh);
-      // 上端の明かり / 下端の影で厚みを出す
-      ctx.fillStyle = shade(theme.wall, 1.45);
-      ctx.fillRect(x, y, ww, 1);
-      ctx.fillStyle = shade(theme.wall, 0.55);
-      ctx.fillRect(x, y + wh - 1, ww, 1);
-      ctx.fillRect(x + ww - 1, y, 1, wh);
-    }
-
     for (const d of world.doors) {
       if (!d.alive) continue;
       this.drawDoor(ctx, d);
     }
 
-    ctx.restore();
-
-    // ---- 3. ライトマップ ----
-    const lights = [...world.lights, Lighting.playerLight(world.player.x, world.player.y, theme)];
-    this.lighting.composite(ctx, cam, lights, this.effects.transientLights, theme, time, W, H);
-
-    // ---- 4. ネオンの縁（加算・1px）----
-    ctx.save();
-    cam.apply(ctx);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.55;
-    ctx.fillStyle = theme.wallEdge;
+    // ---- 5. 壁。明るいクリーム色の帯として描く ----
     for (const w of world.walls) {
       if (!rectsOverlap(w, view)) continue;
-      const x = Math.round(w.x);
-      const y = Math.round(w.y);
-      const ww = Math.round(w.w);
-      const wh = Math.round(w.h);
-      ctx.fillRect(x, y, ww, 1);
-      ctx.fillRect(x, y + wh - 1, ww, 1);
-      ctx.fillRect(x, y, 1, wh);
-      ctx.fillRect(x + ww - 1, y, 1, wh);
+      const ww = Math.max(1, Math.round(w.w));
+      const wh = Math.max(1, Math.round(w.h));
+      ctx.drawImage(wallSprite(theme, ww, wh), Math.round(w.x), Math.round(w.y));
     }
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    ctx.restore();
 
-    // ---- 5. エンティティ ----
-    ctx.save();
-    cam.apply(ctx);
-
+    // ---- 6. エンティティ ----
     for (const c of world.corpses) {
       const kind = c.type === 'player' ? 'player' : c.type;
       this.blit(ctx, charSprite(kind, 'corpse', dirIndex(c.angle)), c.x, c.y);
@@ -279,6 +267,10 @@ export class Renderer {
 
     ctx.restore();
 
+    // ---- 7. ネオンを加算する（暗くはしない）----
+    const lights = [...world.lights, Lighting.playerLight(world.player.x, world.player.y, theme)];
+    this.lighting.overlay(ctx, cam, lights, this.effects.transientLights, theme, time, W, H);
+
     // ---- 照準。カーソルの位置に描く ----
     // ワールドではなく画面に固定されているので、カメラ変換の外で描く
     if (world.player.alive) {
@@ -304,22 +296,7 @@ export class Renderer {
       ctx.drawImage(r, Math.round(cursorBufX) - (r.width >> 1), Math.round(cursorBufY) - (r.height >> 1));
     }
 
-    // ---- ビネット（雰囲気だけ。中心は暗くしない）----
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const vg = ctx.createRadialGradient(
-      W / 2,
-      H / 2,
-      Math.min(W, H) * 0.4,
-      W / 2,
-      H / 2,
-      Math.max(W, H) * 0.7,
-    );
-    vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,0.45)');
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
+    // ビネットは掛けない。画面の隅まで均一に明るいのがこの見た目の要件。
   }
 
   /** スプライトを中心合わせで整数座標に貼る */
@@ -466,7 +443,7 @@ export class Renderer {
   private drawDoor(ctx: CanvasRenderingContext2D, d: World['doors'][number]): void {
     const horizontal = Math.abs(Math.cos(d.angle)) > 0.5;
     const len = Math.max(1, Math.round(d.length));
-    const spr = doorSprite(len, 6, true);
+    const spr = doorSprite(len, 6);
     ctx.save();
     ctx.translate(Math.round(d.x), Math.round(d.y));
     const a = (horizontal ? 0 : Math.PI / 2) + d.swing * d.swingDir * (Math.PI / 2);

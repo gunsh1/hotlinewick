@@ -173,7 +173,7 @@ export class Effects {
             color: theme.blood,
           });
         }
-        this.paintBlood(fx.x, fx.y, 9 * fx.power, theme.blood);
+        this.paintBlood(fx.x, fx.y, 11 * fx.power, theme.blood, fx.angle);
         this.shake += 1.8 * fx.power;
         this.hitStop = Math.max(this.hitStop, T.fx.hitStopKill);
         break;
@@ -311,7 +311,7 @@ export class Effects {
             color: theme.blood,
           });
         }
-        this.paintBlood(fx.x, fx.y, 17, theme.blood);
+        this.paintBlood(fx.x, fx.y, 18, theme.blood, this.rng.range(0, 6.28));
         this.shake += 7;
         this.hitStop = Math.max(this.hitStop, T.fx.hitStopFinish);
         break;
@@ -319,28 +319,66 @@ export class Effects {
     }
   }
 
-  /** 血だまり。円をいくつか重ねたドット模様で描く */
-  private paintBlood(x: number, y: number, r: number, color: string): void {
+  /**
+   * 血だまり。
+   *
+   * 参考にしている見た目では血がキャラクターより大きく、
+   * 明るい原色の赤で、輪郭が不定形に崩れている。
+   * 円を重ねた塊 + 放射状の飛沫 + 細い尾、の 3 要素で作る。
+   *
+   * @param dirAngle 攻撃の向き。飛沫をこちら側へ偏らせる
+   */
+  private paintBlood(x: number, y: number, r: number, color: string, dirAngle: number): void {
     const ctx = this.decalCtx;
     if (!ctx) return;
-    const size = Math.ceil(r * 2.6);
+
+    const reach = r * 3.4;
+    const size = Math.ceil(reach * 2 + 8);
     const buf = new PixelBuf(size, size);
     const c = size / 2;
-    const dark = shade(color, 0.55);
-    buf.circle(c, c, r, dark);
-    for (let i = 0; i < 5; i++) {
+    const mid = color;
+    const dark = shade(color, 0.62);
+
+    // 中心の塊。円を重ねて縁を崩す
+    buf.circle(c, c, r, mid);
+    for (let i = 0; i < 9; i++) {
       const a = this.rng.range(0, 6.28);
-      const d = this.rng.range(0, r * 0.9);
-      buf.circle(c + Math.cos(a) * d, c + Math.sin(a) * d, this.rng.range(r * 0.35, r * 0.7), dark);
+      const d = this.rng.range(0, r * 1.1);
+      buf.circle(c + Math.cos(a) * d, c + Math.sin(a) * d, this.rng.range(r * 0.4, r * 0.85), mid);
     }
-    // 中心を少し明るく
-    buf.circle(c, c, r * 0.55, shade(color, 0.75));
-    // 飛び散り
-    for (let i = 0; i < 10; i++) {
+    buf.circle(c, c, r * 0.5, shade(color, 1.15));
+
+    // 攻撃方向へ伸びる飛沫の帯
+    for (let i = 0; i < 26; i++) {
+      const a = dirAngle + this.rng.spread(0.75);
+      const d = this.rng.range(r * 0.9, reach);
+      const px = c + Math.cos(a) * d;
+      const py = c + Math.sin(a) * d;
+      const s = d < reach * 0.6 ? this.rng.int(2, 4) : this.rng.int(1, 2);
+      buf.rect(px, py, s, s, d < reach * 0.7 ? mid : dark);
+    }
+
+    // 全方位の細かい飛び散り
+    for (let i = 0; i < 22; i++) {
       const a = this.rng.range(0, 6.28);
-      const d = this.rng.range(r, r * 1.25);
+      const d = this.rng.range(r, reach * 0.75);
       buf.rect(c + Math.cos(a) * d, c + Math.sin(a) * d, 1, 1, dark);
     }
+
+    // 尾を引く筋を数本
+    for (let i = 0; i < 4; i++) {
+      const a = dirAngle + this.rng.spread(0.9);
+      const d0 = this.rng.range(r * 0.8, r * 1.6);
+      const d1 = this.rng.range(reach * 0.6, reach);
+      buf.line(
+        c + Math.cos(a) * d0,
+        c + Math.sin(a) * d0,
+        c + Math.cos(a) * d1,
+        c + Math.sin(a) * d1,
+        mid,
+      );
+    }
+
     ctx.drawImage(buf.toCanvas(), Math.round(x - c), Math.round(y - c));
   }
 

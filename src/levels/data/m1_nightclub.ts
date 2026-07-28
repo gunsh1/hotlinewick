@@ -1,4 +1,20 @@
 /**
+ * 部屋ごとの床色。場所の違いは照明ではなく床の色で伝える。
+ * Red Circle は青と紫のクラブ照明、黒い搬入口、赤いラウンジ。
+ */
+const F = {
+  service: ['#4e5361', '#3d414c'] as const, // 搬入口のコンクリート
+  hallway: ['#2f6ab0', '#24528a'] as const, // 青い絨毯の通路
+  lounge: ['#ac2333', '#851a27'] as const, // 赤いラウンジ
+  dress: ['#8f3fa8', '#6e3082'] as const, // 楽屋の紫
+  bar: ['#2a7f8c', '#1f606b'] as const, // バーのティール
+  dance: ['#3450b8', '#28398c'] as const, // ダンスフロア
+  vip: ['#96401f', '#733018'] as const, // VIP
+  roof: ['#414859', '#333846'] as const, // 屋上
+  office: ['#77673d', '#5b4e2e'] as const, // 事務室
+} as const;
+
+/**
  * ミッション 1：ナイトクラブ
  * マゼンタとシアンのネオン、大部屋中心。
  *
@@ -21,6 +37,14 @@ const area1: LevelData = {
   h: 760,
   start: { x: 80, y: 640, angle: -45 },
   startWeapon: 'fists',
+  rooms: [
+    { r: [20, 20, 160, 720], style: 'concrete', a: F.service[0], b: F.service[1] },
+    { r: [180, 20, 260, 720], style: 'stripesH', a: F.hallway[0], b: F.hallway[1] },
+    { r: [440, 160, 300, 580], style: 'checker', a: F.lounge[0], b: F.lounge[1] },
+    { r: [440, 20, 300, 140], style: 'wood', a: F.office[0], b: F.office[1] },
+    { r: [740, 20, 440, 440], style: 'stripesV', a: F.bar[0], b: F.bar[1] },
+    { r: [740, 480, 440, 260], style: 'carpet', a: F.vip[0], b: F.vip[1] },
+  ],
   walls: [
     [0, 0, 1200, 20],
     [0, 740, 1200, 20],
@@ -76,6 +100,14 @@ const area2: LevelData = {
   h: 820,
   start: { x: 70, y: 740, angle: -90 },
   startWeapon: 'pistol',
+  rooms: [
+    { r: [20, 20, 120, 780], style: 'stripesV', a: F.hallway[0], b: F.hallway[1] },
+    { r: [160, 20, 300, 220], style: 'checker', a: F.dress[0], b: F.dress[1] },
+    { r: [160, 260, 300, 220], style: 'checker', a: F.lounge[0], b: F.lounge[1] },
+    { r: [160, 500, 300, 300], style: 'carpet', a: F.vip[0], b: F.vip[1] },
+    { r: [480, 20, 700, 540], style: 'stripesH', a: F.bar[0], b: F.bar[1] },
+    { r: [480, 580, 700, 220], style: 'wood', a: F.office[0], b: F.office[1] },
+  ],
   walls: [
     [0, 0, 1240, 20],
     [0, 800, 1240, 20],
@@ -145,6 +177,14 @@ const area3: LevelData = {
   h: 840,
   start: { x: 80, y: 420, angle: 0 },
   startWeapon: 'pistol',
+  rooms: [
+    { r: [20, 20, 200, 800], style: 'stripesH', a: F.hallway[0], b: F.hallway[1] },
+    { r: [240, 20, 320, 800], style: 'checker', a: F.lounge[0], b: F.lounge[1] },
+    { r: [560, 140, 380, 220], style: 'wood', a: F.bar[0], b: F.bar[1] },
+    { r: [560, 380, 460, 440], style: 'stripesV', a: F.dance[0], b: F.dance[1] },
+    { r: [940, 20, 400, 360], style: 'carpet', a: F.dress[0], b: F.dress[1] },
+    { r: [1040, 400, 300, 420], style: 'carpet', a: F.vip[0], b: F.vip[1] },
+  ],
   walls: [
     [0, 0, 1360, 20],
     [0, 820, 1360, 20],
@@ -213,6 +253,15 @@ const area4: LevelData = {
   h: 900,
   start: { x: 90, y: 800, angle: -60 },
   startWeapon: 'smg',
+  rooms: [
+    // ダンスフロア本体。市松のフロアが場所の主役になる
+    { r: [20, 20, 1100, 860], style: 'checker', a: F.dance[0], b: F.dance[1] },
+    { r: [600, 20, 240, 160], style: 'stripesV', a: F.lounge[0], b: F.lounge[1] },
+    { r: [200, 240, 240, 280], style: 'wood', a: F.bar[0], b: F.bar[1] },
+    { r: [1140, 20, 280, 280], style: 'carpet', a: F.vip[0], b: F.vip[1] },
+    { r: [1140, 320, 280, 340], style: 'concrete', a: F.service[0], b: F.service[1] },
+    { r: [1140, 680, 280, 200], style: 'carpet', a: F.dress[0], b: F.dress[1] },
+  ],
   walls: [
     [0, 0, 1440, 20],
     [0, 880, 1440, 20],
@@ -283,6 +332,14 @@ const area5: LevelData = {
   h: 700,
   start: { x: 80, y: 350, angle: 0 },
   startWeapon: 'pistol',
+  rooms: [
+    { r: [20, 20, 240, 660], style: 'concrete', a: F.roof[0], b: F.roof[1] },
+    { r: [280, 20, 240, 660], style: 'concrete', a: F.service[0], b: F.service[1] },
+    { r: [540, 20, 240, 660], style: 'concrete', a: F.roof[0], b: F.roof[1] },
+    { r: [800, 20, 240, 660], style: 'concrete', a: F.service[0], b: F.service[1] },
+    { r: [1060, 20, 420, 660], style: 'concrete', a: F.roof[0], b: F.roof[1] },
+    { r: [1240, 260, 180, 200], style: 'wood', a: F.office[0], b: F.office[1] },
+  ],
   walls: [
     [0, 0, 1500, 20],
     [0, 680, 1500, 20],
