@@ -92,12 +92,13 @@ describe('ステージ配置の健全性', () => {
         }
       });
 
-      it('落ちている武器が壁の中にない', () => {
+      it('落ちている武器が壁や家具の中にない', () => {
+        // 家具も見ないと、ソファの上に置かれた武器を取り逃す
         for (const p of w.pickups) {
-          for (const r of w.walls) {
+          for (const r of w.moveBlockers) {
             expect(
               circleRectOverlap(p.x, p.y, 6, r),
-              `pickup ${p.weapon.id} (${p.x},${p.y}) が壁の中にある`,
+              `pickup ${p.weapon.id} (${p.x},${p.y}) が ${JSON.stringify(r)} の中にある`,
             ).toBe(false);
           }
         }

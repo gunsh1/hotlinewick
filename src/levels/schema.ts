@@ -92,7 +92,12 @@ export interface LevelData {
   w: number;
   h: number;
   start: { x: number; y: number; angle: number };
-  startWeapon?: string;
+  /**
+   * 初期武器。必須。
+   * 素手で始めさせない（'fists' は指定しない）。
+   * 開始直後に何も選択肢が無い状態を作らないため。
+   */
+  startWeapon: string;
   /** 全滅後にここへ到達するとクリア。省略時は全滅で即クリア */
   exit?: { x: number; y: number; r: number };
   /** 部屋ごとの床。壁より先に描かれる。空なら全面がテーマ既定の床になる */
@@ -205,6 +210,7 @@ export function emptyLevel(id = 'untitled'): LevelData {
     w: 1400,
     h: 900,
     start: { x: 100, y: 450, angle: 0 },
+    startWeapon: 'pistol',
     rooms: [{ r: [20, 20, 1360, 860], style: 'stripesH', a: '#2b3a6e', b: '#222d5a' }],
     walls: [
       [0, 0, 1400, 20],

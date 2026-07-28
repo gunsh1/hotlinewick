@@ -15,7 +15,7 @@ npm run dev      # http://localhost:5173
 ```
 
 ```
-npm test         # ロジックとステージ配置のテスト（218 件）
+npm test         # ロジック・ステージ配置・到達可能性のテスト（309 件）
 npm run build    # 型チェック + 本番ビルド
 npm run smoke    # 実ブラウザで操作して例外と描画を確認（要 npm run dev）
 ```
@@ -71,6 +71,8 @@ F1 デバッグ表示   F2 レベルエディタ   F3 難易度切替   F4 音�
 | 重装敵 | 正面からの弾を弾く。**背後・近接・ガンフー**でしか倒せない（崩せば装甲は無効） |
 | 近接敵の攻撃 | スーツを無視する。ガードしたまま突っ込む戦法への回答 |
 | リロード | マガジン + 予備マガジン。同じ武器を拾うと予備が増える |
+| 初期武器 | **必須**。素手では始めない（`LevelData.startWeapon`） |
+| 部屋の接続 | **必須**。すべての部屋にドアか開口部があることをテストで保証 |
 | リトライ | エリア先頭から即座に。ロード画面・演出なし |
 | 崩しの段階 | 打撃 → 怯み →（再度打撃）→ 転倒 → フィニッシュ |
 
@@ -155,7 +157,7 @@ HUD とデバッグ表示が同じ関数を読むことで、常に次に起き�
 src/
   config/     tuning.ts（全バランス値） weapons.ts difficulty.ts
   core/       loop input events math rng
-  world/      types collision world
+  world/      types collision world reachability
   entities/   factory
   systems/    player shooting bullets actions gunfu damage sound interact
               ai/senses ai/brain ai/alert
@@ -164,7 +166,7 @@ src/
   audio/      engine sfx music bridge     ← 外部ファイルなしで全合成
   levels/     schema loader campaign data/m1_nightclub data/m2_underground data/m3_museum
   editor/     editor.ts                   ← F2 のブラウザ内エディタ
-tests/        collision senses damage weapons controls simulation
+tests/        collision senses damage weapons controls simulation reachability
 ```
 
 手触りの調整は [src/config/tuning.ts](src/config/tuning.ts) だけを触ればよい。
@@ -185,12 +187,25 @@ tests/        collision senses damage weapons controls simulation
 
 `tests/simulation.test.ts` は全 13 エリアを実際にシミュレートして、
 
-- 敵や開始地点が壁・家具に埋まっていないか
+- 敵や開始地点、落ちている武器が壁・家具に埋まっていないか
 - 8 秒間まわして NaN や例外が出ないか
 - **一発の銃声で 2 体以上が同時に動きうるか**（企画書 5 章の中心要求）
 
 を検証する。最後のものはレベルデザインの検査でもある。
 敵が全員孤立していると AI が正しくても連鎖が起きず、企画書の狙いから外れるため。
+
+`tests/reachability.test.ts` は**開始位置から歩ける範囲を実際に塗りつぶし**、
+部屋・敵・武器・脱出地点がすべてその中にあることを確かめる
+（[src/world/reachability.ts](src/world/reachability.ts)）。
+
+「どの部屋にもドアか開口部がある」は目視では保証できない。壁の矩形を
+ひとつ書き間違えるだけで部屋が密閉されるが、床は描かれるので見た目では
+気づけず、遊んで初めて詰みが分かる。実際にこの検査を入れた時点で
+**13 エリア中 9 エリアに到達不能な部屋があり、脱出地点まで届かないものが 5 つあった。**
+
+判定では**ガラスは通行不可として扱う**。ガラスは撃たないと割れないので、
+ガラスしか出入口が無い部屋は「開口部がある」とは言えない。
+逆にドアは通行可（歩いてぶつかれば蹴り開くため）。
 
 ## 未実装
 

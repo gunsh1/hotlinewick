@@ -63,7 +63,7 @@ export function loadLevel(world: World, data: LevelData, seed = 12345): void {
     });
   }
 
-  world.player = createPlayer(world, data.start.x, data.start.y, data.startWeapon ?? 'fists');
+  world.player = createPlayer(world, data.start.x, data.start.y, data.startWeapon);
   world.player.angle = deg(data.start.angle);
 
   for (const e of data.enemies) {
