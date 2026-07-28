@@ -40,17 +40,24 @@ export class Camera {
     this.shakeAmount = Math.min(T.camera.shakeMax, this.shakeAmount + amount);
   }
 
+  /**
+   * @param offX カーソルの画面中心からのずれ（ワールド単位）
+   *
+   * 寄り幅はワールド座標のカーソル位置ではなく「画面上のずれ」から求める。
+   * ワールド座標から求めると、カメラが寄る→カーソル下のワールド座標が動く→
+   * さらに寄る、という自己参照になって挙動が読めなくなる。
+   */
   follow(
     px: number,
     py: number,
-    aimX: number,
-    aimY: number,
+    offX: number,
+    offY: number,
     overview: boolean,
     bounds: Rect,
     dt: number,
   ): void {
-    let dx = aimX - px;
-    let dy = aimY - py;
+    let dx = offX;
+    let dy = offY;
     const d = Math.hypot(dx, dy);
     if (d > 1e-4) {
       const lead = Math.min(d * T.camera.aimLead, T.camera.aimLeadMax);

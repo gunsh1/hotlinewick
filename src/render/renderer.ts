@@ -23,7 +23,7 @@ import { Camera } from './camera';
 import { Effects } from './effects';
 import { Lighting } from './lighting';
 import { rectsOverlap } from '../world/collision';
-import { resolveSpace } from '../systems/interact';
+import { nearestClosedDoorWithin } from '../systems/interact';
 import { charSprite, dirIndex, exitSprite, pickupSprite, reticleSprite, SPRITE, weaponSprite } from './spritegen';
 import { doorSprite, floorPattern, furnitureSprite, wallPattern } from './tiles';
 import { shade } from './pixel';
@@ -105,7 +105,10 @@ export class Renderer {
     );
   }
 
-  draw(world: World, theme: Theme, time: number, aimAngle: number): void {
+  /**
+   * @param cursorBufX 照準カーソルの内部バッファ座標
+   */
+  draw(world: World, theme: Theme, time: number, cursorBufX: number, cursorBufY: number): void {
     const ctx = this.ctx;
     const cam = this.camera;
     const W = this.buffer.width;
@@ -233,15 +236,20 @@ export class Renderer {
       this.blit(ctx, pickupSprite(t.weapon.id, dirIndex(t.angle)), t.x, t.y);
     }
 
-    // キック可能なドアの強調（Space が何をするかを示す）
+    // 蹴り開けられるドアの強調（歩いてぶつかると開くことを示す）
     if (world.player.alive) {
-      const sp = resolveSpace(world);
-      if (sp.kind === 'doorKick') {
-        const r = doorRect(sp.door);
+      const d = nearestClosedDoorWithin(world, world.player.radius + T.door.kickRange + 26);
+      if (d) {
+        const r = doorRect(d);
         ctx.strokeStyle = '#ffd24a';
         ctx.lineWidth = 1;
-        ctx.globalAlpha = 0.5 + 0.4 * Math.sin(time * 9);
-        ctx.strokeRect(Math.round(r.x) - 1.5, Math.round(r.y) - 1.5, Math.round(r.w) + 3, Math.round(r.h) + 3);
+        ctx.globalAlpha = 0.4 + 0.4 * Math.sin(time * 9);
+        ctx.strokeRect(
+          Math.round(r.x) - 1.5,
+          Math.round(r.y) - 1.5,
+          Math.round(r.w) + 3,
+          Math.round(r.h) + 3,
+        );
         ctx.globalAlpha = 1;
       }
     }
@@ -269,29 +277,32 @@ export class Renderer {
 
     this.effects.draw(ctx);
 
-    // 照準のレティクル。プレイヤーを中心とした円周上に乗る
-    if (world.player.alive) {
-      const rx = world.player.x + Math.cos(aimAngle) * T.aim.radius;
-      const ry = world.player.y + Math.sin(aimAngle) * T.aim.radius;
-      const def = getWeapon(world.player.weapon.id);
-      // 銃口から伸びる細い点線。射線が読める
-      ctx.fillStyle = isGun(def) ? theme.accent : '#ffffff';
-      ctx.globalAlpha = 0.35;
-      const steps = Math.floor(T.aim.radius / 8);
-      for (let i = 2; i < steps; i++) {
-        const d = (i / steps) * T.aim.radius;
-        ctx.fillRect(
-          Math.round(world.player.x + Math.cos(aimAngle) * d),
-          Math.round(world.player.y + Math.sin(aimAngle) * d),
-          1,
-          1,
-        );
-      }
-      ctx.globalAlpha = 1;
-      this.blit(ctx, reticleSprite(), rx, ry);
-    }
-
     ctx.restore();
+
+    // ---- 照準。カーソルの位置に描く ----
+    // ワールドではなく画面に固定されているので、カメラ変換の外で描く
+    if (world.player.alive) {
+      const p = world.player;
+      const ps = cam.worldToScreen(p.x, p.y);
+      const def = getWeapon(p.weapon.id);
+
+      // プレイヤーからカーソルへ伸びる点線。射線が読める
+      const dx = cursorBufX - ps.x;
+      const dy = cursorBufY - ps.y;
+      const len = Math.hypot(dx, dy);
+      if (len > 20) {
+        ctx.fillStyle = isGun(def) ? theme.accent : '#ffffff';
+        ctx.globalAlpha = 0.3;
+        const steps = Math.floor(len / 7);
+        for (let i = 2; i < steps; i++) {
+          ctx.fillRect(Math.round(ps.x + (dx * i) / steps), Math.round(ps.y + (dy * i) / steps), 1, 1);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      const r = reticleSprite();
+      ctx.drawImage(r, Math.round(cursorBufX) - (r.width >> 1), Math.round(cursorBufY) - (r.height >> 1));
+    }
 
     // ---- ビネット（雰囲気だけ。中心は暗くしない）----
     ctx.save();

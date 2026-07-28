@@ -53,10 +53,12 @@ export interface Player {
   /** 連射武器の押しっぱなし判定用 */
   triggerHeld: boolean;
 
-  dashTimer: number;
-  dashCooldown: number;
-  dashDirX: number;
-  dashDirY: number;
+  /** 右クリックを押している時間。長押しで「落とす」に変わる */
+  interactHeld: number;
+  /** 長押しで既に処理済み（離した時に投げないようにする） */
+  interactConsumed: boolean;
+  /** ドアキックの連続発動を防ぐ */
+  doorKickCooldown: number;
 
   /** 防弾スーツ */
   suitIntegrity: number;

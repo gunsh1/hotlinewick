@@ -15,11 +15,12 @@ import { getWeapon, isGun } from '../config/weapons';
 import type { World } from '../world/world';
 import type { Theme } from '../levels/schema';
 import {
+  actionLabel,
   attackLabel,
   interactLabel,
+  resolveAction,
   resolveAttack,
   resolveInteract,
-  resolveSpace,
 } from '../systems/interact';
 import { drawText, FONT_H, textWidth } from './font';
 
@@ -141,8 +142,9 @@ export function drawHud(
   if (p.alive && !world.cleared) {
     const parts: string[] = [`LMB ${attackLabel(resolveAttack(world))}`];
     const ul = interactLabel(resolveInteract(world));
-    if (ul !== '-') parts.push(`E ${ul}`);
-    if (resolveSpace(world).kind === 'doorKick') parts.push('SPACE KICK');
+    if (ul !== '-') parts.push(`RMB ${ul}`);
+    const al = actionLabel(resolveAction(world));
+    if (al !== '-') parts.push(`SPACE ${al}`);
     const text = parts.join('   ');
     const tw = textWidth(text, 1);
     ctx.fillStyle = 'rgba(10,8,20,0.72)';
@@ -200,28 +202,33 @@ function paintEdge(ctx: CanvasRenderingContext2D, W: number, H: number, color: s
 }
 
 const HELP_LINES: [string, string][] = [
-  ['WASD', 'MOVE'],
-  ['MOUSE', 'AIM  (locked, orbits around you)'],
-  ['LMB', 'ATTACK - fire / deflect / swing / finish'],
-  ['RMB HOLD', 'SUIT GUARD'],
-  ['E', 'PICK UP / DISARM / GRAB'],
-  ['F', 'THROW  (or throw the grabbed enemy)'],
-  ['SPACE', 'DASH / DOOR KICK'],
-  ['R', 'RELOAD  (retry when dead)'],
-  ['TAB HOLD', 'OVERVIEW'],
-  ['Q', 'RESTART AREA'],
-  ['F1 F2 F3 F4', 'DEBUG  EDITOR  DIFFICULTY  AUDIO'],
-  ['[ ]', 'PREV / NEXT AREA'],
-  ['ESC', 'CLOSE  (also releases the mouse)'],
+  ['MOVE', 'WASD'],
+  ['AIM', 'MOUSE'],
+  ['PUNCH / SWING / SHOOT', 'LEFT MOUSE BUTTON'],
+  ['DISARM / PICK UP / THROW', 'RIGHT MOUSE BUTTON'],
+  ['DROP', 'HOLD RIGHT MOUSE BUTTON'],
+  ['FINISH ENEMY', 'SPACE'],
+  ['HUMAN SHIELD', 'SPACE'],
+  ['DOOR KICK', 'WALK INTO THE DOOR'],
+  ['LOOK', 'SHIFT'],
+  ['PAUSE', 'ESC'],
+  ['RESTART', 'R'],
+  ['', ''],
+  ['SUIT GUARD', 'HOLD Q'],
+  ['RELOAD', 'E'],
+  ['', ''],
+  ['DEBUG / EDITOR', 'F1 / F2'],
+  ['DIFFICULTY / AUDIO', 'F3 / F4'],
+  ['PREV / NEXT AREA', '[  ]'],
 ];
 
 function drawHelp(ctx: CanvasRenderingContext2D, W: number, H: number, theme: Theme): void {
-  const bw = 250;
-  const bh = HELP_LINES.length * 10 + 22;
+  const bw = 276;
+  const bh = HELP_LINES.length * 9 + 24;
   const x = Math.round(W / 2 - bw / 2);
   const y = Math.round(H / 2 - bh / 2);
 
-  ctx.fillStyle = 'rgba(8,6,16,0.93)';
+  ctx.fillStyle = 'rgba(8,6,16,0.94)';
   ctx.fillRect(x, y, bw, bh);
   ctx.fillStyle = theme.accent;
   ctx.fillRect(x, y, bw, 1);
@@ -229,9 +236,10 @@ function drawHelp(ctx: CanvasRenderingContext2D, W: number, H: number, theme: Th
   ctx.fillRect(x, y, 1, bh);
   ctx.fillRect(x + bw - 1, y, 1, bh);
 
-  drawText(ctx, 'CONTROLS', x + 6, y + 5, theme.accent, 1);
+  drawText(ctx, 'PAUSED - CLICK TO RESUME', x + 7, y + 6, theme.accent, 1);
   HELP_LINES.forEach(([k, v], i) => {
-    drawText(ctx, k, x + 6, y + 17 + i * 10, '#9fe8d8', 1);
-    drawText(ctx, v, x + 76, y + 17 + i * 10, TEXT, 1);
+    if (!k) return;
+    drawText(ctx, k, x + 7, y + 19 + i * 9, TEXT, 1);
+    drawText(ctx, v, x + bw - 7, y + 19 + i * 9, '#9fe8d8', 1, 'right');
   });
 }

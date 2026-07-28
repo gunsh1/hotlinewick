@@ -18,11 +18,12 @@ import { lineOfSight, raycastRects } from '../world/collision';
 import type { World } from '../world/world';
 import { debugCombatReason } from '../systems/ai/brain';
 import {
+  actionLabel,
   attackLabel,
   interactLabel,
+  resolveAction,
   resolveAttack,
   resolveInteract,
-  resolveSpace,
   PICKUP_RANGE,
 } from '../systems/interact';
 import type { Camera } from './camera';
@@ -176,12 +177,13 @@ export function drawDebugPanel(
     `AIM      ${locked ? 'LOCKED' : 'CURSOR'}`,
     ``,
     `LMB      ${attackLabel(resolveAttack(world))}`,
-    `E        ${interactLabel(resolveInteract(world))}`,
-    `SPACE    ${resolveSpace(world).kind === 'doorKick' ? 'DOOR KICK' : 'DASH'}`,
+    `RMB      ${interactLabel(resolveInteract(world))}`,
+    `SPACE    ${actionLabel(resolveAction(world))}`,
     ``,
     `WEAPON   ${p.weapon.id} ${p.weapon.ammo}/${p.weapon.spareMags}MAG`,
     `SUIT     ${p.suitIntegrity.toFixed(0)}/${p.suitMax.toFixed(0)} ${p.suitBroken ? 'BROKEN' : p.guarding ? 'GUARD' : ''}`,
     `RECOVERY ${p.recovery.toFixed(2)} ${p.action}`,
+    `RMB HELD ${p.interactHeld.toFixed(2)}${p.interactConsumed ? ' USED' : ''}`,
     `SHIELD   ${p.shieldId ? `ID${p.shieldId} ${p.shieldTimer.toFixed(1)}S HP${p.shieldHp}` : '-'}`,
     `COMBO    ${world.combo} (MAX ${world.maxCombo})`,
   ];

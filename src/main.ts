@@ -85,7 +85,10 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-window.addEventListener('resize', () => game.renderer.resize());
+window.addEventListener('resize', () => {
+  game.renderer.resize();
+  input.onResize();
+});
 
 const loop = new GameLoop({
   update(dt) {
@@ -96,7 +99,7 @@ const loop = new GameLoop({
 
     if (editor.active) {
       // エディタ中は世界を止めたまま描画する
-      game.renderer.draw(game.world, game.theme, game.world.time, 0);
+      game.renderer.draw(game.world, game.theme, game.world.time, -100, -100);
       const ctx = game.renderer.ctx;
       ctx.save();
       game.renderer.camera.apply(ctx);
@@ -127,14 +130,18 @@ loop.start();
 console.info(
   [
     'HOTLINE WICK',
-    '  click the canvas to lock the mouse (aim orbits around you)',
-    '  WASD move / mouse aim',
-    '  LMB attack (auto: fire / deflect / swing / finish)',
-    '  RMB hold: suit guard',
-    '  E pick up / disarm / grab',
-    '  F throw    SPACE dash or door kick    R reload',
-    '  TAB overview   Q restart area   ESC controls (also releases the mouse)',
-    '  F1 debug   F2 editor   F3 difficulty   F4 audio   [ ] change area',
+    '  click the canvas to lock the mouse (the cursor still moves freely)',
+    '  MOVE ................. WASD',
+    '  AIM .................. MOUSE',
+    '  PUNCH / SWING / SHOOT  LEFT MOUSE BUTTON',
+    '  DISARM / PICK UP / THROW  RIGHT MOUSE BUTTON',
+    '  DROP ................. HOLD RIGHT MOUSE BUTTON',
+    '  FINISH / HUMAN SHIELD  SPACE',
+    '  DOOR KICK ............ walk into the door',
+    '  LOOK ................. SHIFT',
+    '  PAUSE ................ ESC        RESTART  R',
+    '  SUIT GUARD ........... HOLD Q     RELOAD   E',
+    '  F1 debug  F2 editor  F3 difficulty  F4 audio  [ ] change area',
     `  difficulty: ${getDifficulty().name}`,
   ].join('\n'),
 );

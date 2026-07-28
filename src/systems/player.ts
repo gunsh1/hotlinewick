@@ -1,6 +1,19 @@
 /**
  * プレイヤー更新。入力 → 行動 → 移動の順に処理する。
  *
+ * ボタンの割り当て（Hotline Miami の操作系に合わせてある）：
+ *   左クリック      殴る / 振る / 撃つ / 銃口逸らし
+ *   右クリック      奪う / 拾う / 投げる
+ *   右クリック長押し 落とす
+ *   Space          フィニッシュ / 人間盾
+ *   Shift          見渡す
+ *   Q（長押し）     防弾スーツガード ← 企画書の John Wick 要素。追加分
+ *   E              リロード          ← 同上
+ *   R              リスタート
+ *   Esc            ポーズ
+ *
+ * ドアキックには専用キーを割り当てず、閉じたドアへ歩いてぶつかると発動する。
+ *
  * 連続性の作り方（企画書 4 章・10 章）：
  *   専用の連携仕様は作らず、すべての行動を短い共通硬直で繋ぐ。
  *   硬直の後半（T.recovery.cancelAfter を超えた分）は次の入力で
@@ -12,16 +25,23 @@ import { getWeapon, isGun } from '../config/weapons';
 import { damp } from '../core/math';
 import type { Input } from '../core/input';
 import { moveCircle } from '../world/collision';
+import { doorRect } from '../world/world';
 import type { World } from '../world/world';
 import { canAct, startRecovery } from './damage';
 import { doDoorKick, doMeleeSwing, doThrow } from './actions';
 import { doDeflect, doDisarm, doFinish, doGrab, doRelease, doStrike, updateShield } from './gunfu';
-import { resolveAttack, resolveInteract, resolveSpace } from './interact';
+import { nearestClosedDoorWithin, resolveAction, resolveAttack, resolveInteract } from './interact';
 import { startReload, tryFire, updateShooter } from './shooting';
 import { emitSound } from './sound';
 import { createPickup } from '../entities/factory';
 
-export function updatePlayer(world: World, input: Input, dt: number, aimX: number, aimY: number): void {
+export function updatePlayer(
+  world: World,
+  input: Input,
+  dt: number,
+  aimX: number,
+  aimY: number,
+): void {
   const p = world.player;
 
   if (!p.alive) {
@@ -29,15 +49,16 @@ export function updatePlayer(world: World, input: Input, dt: number, aimX: numbe
     return;
   }
 
-  // ---- 照準 ----
-  p.angle = Math.atan2(aimY - p.y, aimX - p.x);
+  // ---- 照準はカーソルの位置を向く ----
+  const dx = aimX - p.x;
+  const dy = aimY - p.y;
+  if (Math.hypot(dx, dy) > 1e-3) p.angle = Math.atan2(dy, dx);
 
   // ---- タイマー ----
   updateShooter(p, dt);
   if (p.recovery > 0) p.recovery = Math.max(0, p.recovery - dt);
   if (p.recovery === 0) p.action = 'none';
-  if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
-  if (p.dashTimer > 0) p.dashTimer = Math.max(0, p.dashTimer - dt);
+  if (p.doorKickCooldown > 0) p.doorKickCooldown = Math.max(0, p.doorKickCooldown - dt);
   if (p.suitBreakTimer > 0) {
     p.suitBreakTimer -= dt;
     if (p.suitBreakTimer <= 0) {
@@ -50,7 +71,7 @@ export function updatePlayer(world: World, input: Input, dt: number, aimX: numbe
 
   updateShield(world, dt);
 
-  // ---- 防弾スーツガード（右クリック押しっぱなし） ----
+  // ---- 防弾スーツガード（Q 長押し）----
   const wantGuard = input.isDown('guard') && !p.suitBroken && p.suitIntegrity > 0 && p.shieldId === 0;
   if (wantGuard) {
     if (!p.guarding) p.guardRaise = 0;
@@ -63,15 +84,12 @@ export function updatePlayer(world: World, input: Input, dt: number, aimX: numbe
 
   const free = canAct(world);
 
-  // ---- 攻撃（左クリック） ----
+  // ---- 左クリック：攻撃 ----
   const attackDef = getWeapon(p.weapon.id);
   const autoFire = isGun(attackDef) && attackDef.auto && input.isDown('attack');
   if (free && (input.wasPressed('attack') || autoFire)) {
     const intent = resolveAttack(world);
     switch (intent.kind) {
-      case 'finish':
-        doFinish(world, intent.enemy);
-        break;
       case 'meleeSwing':
         doMeleeSwing(world);
         break;
@@ -79,15 +97,11 @@ export function updatePlayer(world: World, input: Input, dt: number, aimX: numbe
         doDeflect(world, intent.enemy);
         break;
       case 'shoot':
-        if (!tryFire(world, p, true) && p.weapon.ammo <= 0) {
-          startReload(p);
-        }
+        if (!tryFire(world, p, true) && p.weapon.ammo <= 0) startReload(p);
         break;
       case 'dryFire':
         // 弾切れなら自動でリロードを始める。予備がなければ「投げるしかない」
-        if (!startReload(p)) {
-          world.events.emitFx('impact', p.x, p.y, p.angle, 0.2);
-        }
+        if (!startReload(p)) world.events.emitFx('impact', p.x, p.y, p.angle, 0.2);
         break;
       case 'strike':
         doStrike(world, intent.enemy);
@@ -97,15 +111,15 @@ export function updatePlayer(world: World, input: Input, dt: number, aimX: numbe
     }
   }
 
-  // ---- E: 拾う / 奪う / 掴む ----
-  if (free && input.wasPressed('interact')) {
-    const intent = resolveInteract(world);
+  // ---- 右クリック：奪う / 拾う / 投げる、長押しで落とす ----
+  updateInteractButton(world, input, dt, free);
+
+  // ---- Space：フィニッシュ / 人間盾 ----
+  if (free && input.wasPressed('action')) {
+    const intent = resolveAction(world);
     switch (intent.kind) {
-      case 'disarm':
-        doDisarm(world, intent.enemy);
-        break;
-      case 'pickup':
-        pickUp(world, intent.pickup.id);
+      case 'finish':
+        doFinish(world, intent.enemy);
         break;
       case 'grab':
         doGrab(world, intent.enemy);
@@ -118,34 +132,77 @@ export function updatePlayer(world: World, input: Input, dt: number, aimX: numbe
     }
   }
 
-  // ---- F: 投擲 ----
-  if (free && input.wasPressed('throw')) {
-    doThrow(world);
-  }
-
-  // ---- R: リロード ----
-  if (free && input.wasPressed('reload')) {
-    startReload(p);
-  }
-
-  // ---- Space: ドアキック / ダッシュ ----
-  if (free && input.wasPressed('dash')) {
-    const intent = resolveSpace(world);
-    if (intent.kind === 'doorKick') {
-      doDoorKick(world, intent.door);
-    } else if (p.dashCooldown <= 0) {
-      const mv = input.moveVector();
-      const dx = mv.x !== 0 || mv.y !== 0 ? mv.x : Math.cos(p.angle);
-      const dy = mv.x !== 0 || mv.y !== 0 ? mv.y : Math.sin(p.angle);
-      p.dashDirX = dx;
-      p.dashDirY = dy;
-      p.dashTimer = T.player.dashDuration;
-      p.dashCooldown = T.player.dashCooldown;
-    }
-  }
+  // ---- E：リロード ----
+  if (free && input.wasPressed('reload')) startReload(p);
 
   // ---- 移動 ----
   moveStep(world, input, dt);
+}
+
+/**
+ * 右クリックはタップと長押しで別の行動になる。
+ *
+ * 奪取と拾得は押した瞬間に確定させる（窓が短く、遅延すると取り逃す）。
+ * 投げる／落とすの分岐だけは押し続けた時間を見る必要があるため、
+ * 投擲は離した時に成立する。
+ */
+function updateInteractButton(world: World, input: Input, dt: number, free: boolean): void {
+  const p = world.player;
+
+  if (input.wasPressed('interact')) {
+    p.interactHeld = 0;
+    p.interactConsumed = false;
+
+    if (free) {
+      const intent = resolveInteract(world);
+      if (intent.kind === 'disarm') {
+        doDisarm(world, intent.enemy);
+        p.interactConsumed = true;
+      } else if (intent.kind === 'pickup') {
+        pickUp(world, intent.pickup.id);
+        p.interactConsumed = true;
+      } else if (intent.kind === 'none') {
+        p.interactConsumed = true;
+      }
+    } else {
+      p.interactConsumed = true;
+    }
+  }
+
+  if (input.isDown('interact')) {
+    p.interactHeld += dt;
+    if (!p.interactConsumed && p.interactHeld >= T.player.dropHoldTime) {
+      dropWeapon(world);
+      p.interactConsumed = true;
+    }
+  }
+
+  if (input.wasReleased('interact')) {
+    if (!p.interactConsumed && free) doThrow(world);
+    p.interactConsumed = true;
+    p.interactHeld = 0;
+  }
+}
+
+/** 武器をその場に置く。投げずに持ち替えたい時に使う */
+export function dropWeapon(world: World): void {
+  const p = world.player;
+  const def = getWeapon(p.weapon.id);
+  if (def.category === 'fists') return;
+
+  createPickup(
+    world,
+    p.x + Math.cos(p.angle) * 10,
+    p.y + Math.sin(p.angle) * 10,
+    { ...p.weapon },
+    p.angle,
+    0.25,
+  );
+  p.weapon = { id: 'fists', ammo: 0, spareMags: 0 };
+  p.reloadTimer = 0;
+  p.fireCooldown = 0;
+  emitSound(world, 'weapondrop', p.x, p.y, 100, p.id, true);
+  startRecovery(world, T.recovery.pickup, 'pickup');
 }
 
 function moveStep(world: World, input: Input, dt: number): void {
@@ -157,36 +214,33 @@ function moveStep(world: World, input: Input, dt: number): void {
   // 硬直中は動けるが遅い（完全停止させるとテンポが死ぬ）
   if (p.recovery > 0) speed *= 0.55;
 
-  let tx: number;
-  let ty: number;
-  if (p.dashTimer > 0) {
-    tx = p.dashDirX * T.player.dashSpeed;
-    ty = p.dashDirY * T.player.dashSpeed;
-  } else {
-    const mv = input.moveVector();
-    tx = mv.x * speed;
-    ty = mv.y * speed;
-  }
+  const mv = input.moveVector();
+  const tx = mv.x * speed;
+  const ty = mv.y * speed;
 
   p.vx = damp(p.vx, tx, T.player.accelSmoothing, dt);
   p.vy = damp(p.vy, ty, T.player.accelSmoothing, dt);
+
+  // 閉じたドアへ歩いてぶつかると蹴り開ける（専用キーを持たない）
+  if (p.doorKickCooldown <= 0 && (mv.x !== 0 || mv.y !== 0)) {
+    const d = nearestClosedDoorWithin(world, p.radius + T.door.kickRange);
+    if (d) {
+      const r = doorRect(d);
+      const cx = r.x + r.w / 2;
+      const cy = r.y + r.h / 2;
+      // ドアの方へ向かって進んでいる時だけ
+      if (mv.x * (cx - p.x) + mv.y * (cy - p.y) > 0) {
+        doDoorKick(world, d);
+        p.doorKickCooldown = T.door.kickCooldown;
+      }
+    }
+  }
 
   const res = moveCircle(p.x, p.y, p.radius, p.vx * dt, p.vy * dt, world.moveBlockers);
   p.x = res.x;
   p.y = res.y;
   if (res.hitX) p.vx = 0;
   if (res.hitY) p.vy = 0;
-
-  // ダッシュ中だけ足音が鳴る（＝速さと引き換えに位置がばれる）
-  if (p.dashTimer > 0) {
-    p.footstepTimer -= dt;
-    if (p.footstepTimer <= 0) {
-      p.footstepTimer = T.sound.footstepInterval;
-      emitSound(world, 'footstep', p.x, p.y, T.sound.footstepRadius, p.id, true);
-    }
-  } else {
-    p.footstepTimer = 0;
-  }
 }
 
 /** 床の武器を拾う。持っていた武器はその場に落とす */

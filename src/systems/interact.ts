@@ -1,9 +1,13 @@
 /**
  * 「今そのボタンを押すと何が起きるか」の判定を 1 箇所に集約する。
  *
- * 6 ボタン + 状況自動判定という設計上、誤爆（掴みたいのに殴る、
- * 拾いたいのに掴む）が最大のリスクになる。判定をここに集約し、
- * HUD とデバッグ表示が同じ関数を読むことで、
+ * ボタンは 3 つしかなく、それぞれが状況で別の行動になる。
+ *   左クリック … 殴る / 振る / 撃つ / 銃口逸らし
+ *   右クリック … 奪う / 拾う / 投げる（長押しで落とす）
+ *   Space      … フィニッシュ / 人間盾
+ *
+ * この構成では誤爆（投げたいのに拾う、掴みたいのに殴る）が最大のリスクになる。
+ * 判定をここに集約し、HUD とデバッグ表示が同じ関数を読むことで、
  * プレイヤーが常に「次に何が起きるか」を確認できるようにする。
  */
 
@@ -16,7 +20,6 @@ import type { World } from '../world/world';
 
 export type AttackIntent =
   | { kind: 'none' }
-  | { kind: 'finish'; enemy: Enemy }
   | { kind: 'meleeSwing' }
   | { kind: 'deflect'; enemy: Enemy }
   | { kind: 'shoot' }
@@ -27,12 +30,15 @@ export type InteractIntent =
   | { kind: 'none' }
   | { kind: 'disarm'; enemy: Enemy }
   | { kind: 'pickup'; pickup: Pickup }
+  | { kind: 'throw' };
+
+export type ActionIntent =
+  | { kind: 'none' }
+  | { kind: 'finish'; enemy: Enemy }
   | { kind: 'grab'; enemy: Enemy }
   | { kind: 'release' };
 
-export type SpaceIntent = { kind: 'doorKick'; door: Door } | { kind: 'dash' };
-
-/** 拾得判定の距離。掴み距離より短くして、拾得を優先しても掴みが死なないようにする */
+/** 拾得判定の距離 */
 export const PICKUP_RANGE = 27;
 
 export function nearestEnemyWithin(
@@ -78,7 +84,6 @@ export function nearestClosedDoorWithin(world: World, range: number): Door | nul
   for (const d of world.doors) {
     if (!d.alive || d.open) continue;
     const r = doorRect(d);
-    // 矩形上の最近点との距離
     const cx = Math.max(r.x, Math.min(p.x, r.x + r.w));
     const cy = Math.max(r.y, Math.min(p.y, r.y + r.h));
     const dd = dist2(p.x, p.y, cx, cy);
@@ -97,20 +102,18 @@ export function isStaggered(e: Enemy): boolean {
 
 /**
  * 左クリックの意図。
- * 優先順位: フィニッシュ > 近接武器の振り > 銃口逸らし > 射撃 > 素手打撃
+ * 優先順位: 近接武器の振り > 銃口逸らし > 射撃 > 素手打撃
+ *
+ * フィニッシュはここには無い。Space 側へ移してある。
  */
 export function resolveAttack(world: World): AttackIntent {
   const p = world.player;
   const def = getWeapon(p.weapon.id);
 
-  // 1. 倒れている敵に密着 → フィニッシュ
-  const downed = nearestEnemyWithin(world, T.gunfu.range, (e) => e.knockdownTimer > 0);
-  if (downed) return { kind: 'finish', enemy: downed };
-
-  // 2. 近接武器を持っていれば常に振る
+  // 近接武器を持っていれば常に振る
   if (isMelee(def) && def.category === 'melee') return { kind: 'meleeSwing' };
 
-  // 3. 銃を持っていて密着に敵 → 銃口逸らし（相手が銃持ちの場合のみ成立）
+  // 銃を持っていて密着に敵 → 銃口逸らし（相手が銃持ちの場合のみ成立）
   if (isGun(def)) {
     const close = nearestEnemyWithin(world, T.gunfu.range);
     if (close) {
@@ -122,31 +125,48 @@ export function resolveAttack(world: World): AttackIntent {
     return { kind: 'dryFire' };
   }
 
-  // 4. 素手
-  const near = nearestEnemyWithin(world, T.melee.fistRange);
-  return { kind: 'strike', enemy: near };
+  // 素手
+  return { kind: 'strike', enemy: nearestEnemyWithin(world, T.melee.fistRange) };
 }
 
 /**
- * E の意図。
- * 優先順位: 奪取 > 拾得 > 掴み
+ * 右クリック（タップ）の意図。
+ * 優先順位: 奪取 > 拾得 > 投擲
  *
- * 拾得を掴みより優先するのは、拾得が最も頻度が高く「確実に効いてほしい」行動だから。
- * 掴みは拾える武器が足元にない時の選択肢として位置づける。
+ * 手ぶらなら足元の武器を拾い、持っていれば投げる。
+ * 「投げて拾う」を強制することで企画書 4 章の武器交換の流れが生まれる。
+ * 持ったまま置きたい場合は長押し（落とす）。
  */
 export function resolveInteract(world: World): InteractIntent {
   const p = world.player;
+  const holding = getWeapon(p.weapon.id).category !== 'fists';
 
-  if (p.shieldId !== 0) return { kind: 'release' };
-
+  // 怯んだ敵から奪う。窓が短く価値が高いので最優先
   const staggered = nearestEnemyWithin(world, T.gunfu.range, (e) => {
     if (T.gunfu.disarmRequiresStun && !isStaggered(e)) return false;
     return getWeapon(e.weapon.id).category !== 'fists';
   });
   if (staggered) return { kind: 'disarm', enemy: staggered };
 
-  const pk = nearestPickupWithin(world, PICKUP_RANGE);
-  if (pk) return { kind: 'pickup', pickup: pk };
+  if (!holding) {
+    const pk = nearestPickupWithin(world, PICKUP_RANGE);
+    if (pk) return { kind: 'pickup', pickup: pk };
+    return { kind: 'none' };
+  }
+
+  return { kind: 'throw' };
+}
+
+/**
+ * Space の意図。
+ * 優先順位: 掴み解除 > フィニッシュ > 人間盾
+ */
+export function resolveAction(world: World): ActionIntent {
+  const p = world.player;
+  if (p.shieldId !== 0) return { kind: 'release' };
+
+  const downed = nearestEnemyWithin(world, T.gunfu.range, (e) => e.knockdownTimer > 0);
+  if (downed) return { kind: 'finish', enemy: downed };
 
   const grabbable = nearestEnemyWithin(
     world,
@@ -158,18 +178,10 @@ export function resolveInteract(world: World): InteractIntent {
   return { kind: 'none' };
 }
 
-/** Space の意図。ドアが近ければキック、そうでなければダッシュ */
-export function resolveSpace(world: World): SpaceIntent {
-  const d = nearestClosedDoorWithin(world, T.door.kickRange);
-  if (d) return { kind: 'doorKick', door: d };
-  return { kind: 'dash' };
-}
+// ---------------------------------------------------------------- 表示用
 
-/** HUD 表示用の短いラベル */
 export function attackLabel(i: AttackIntent): string {
   switch (i.kind) {
-    case 'finish':
-      return 'FINISH';
     case 'meleeSwing':
       return 'SWING';
     case 'deflect':
@@ -179,7 +191,7 @@ export function attackLabel(i: AttackIntent): string {
     case 'dryFire':
       return 'EMPTY';
     case 'strike':
-      return 'STRIKE';
+      return 'PUNCH';
     default:
       return '-';
   }
@@ -191,8 +203,19 @@ export function interactLabel(i: InteractIntent): string {
       return 'DISARM';
     case 'pickup':
       return 'PICK UP';
+    case 'throw':
+      return 'THROW';
+    default:
+      return '-';
+  }
+}
+
+export function actionLabel(i: ActionIntent): string {
+  switch (i.kind) {
+    case 'finish':
+      return 'FINISH';
     case 'grab':
-      return 'GRAB';
+      return 'HUMAN SHIELD';
     case 'release':
       return 'RELEASE';
     default:

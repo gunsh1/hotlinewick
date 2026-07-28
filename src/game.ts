@@ -38,7 +38,7 @@ export class Game {
   mode: GameMode = 'playing';
 
   showDebug = false;
-  showHelp = false;
+  /** Esc でポーズ。世界が止まり、操作一覧が出る */
   paused = false;
 
   /** ヒットストップ残り */
@@ -87,9 +87,6 @@ export class Game {
     this.renderer.effects.clear();
     this.renderer.effects.initDecals(data.w, data.h);
     this.renderer.camera.snapTo(this.world.player.x, this.world.player.y);
-    // 開始時は前を向かせる（前回の照準を引きずらない）
-    this.input.aimX = Math.cos(this.world.player.angle);
-    this.input.aimY = Math.sin(this.world.player.angle);
 
     this.hitStop = 0;
     this.clearDelay = 0;
@@ -137,24 +134,33 @@ export class Game {
 
     // ---- 常時受け付けるキー ----
     if (this.input.wasPressed('debug')) this.showDebug = !this.showDebug;
-    if (this.input.wasPressed('pause')) this.showHelp = !this.showHelp;
+    if (this.input.wasPressed('pause')) {
+      this.paused = !this.paused;
+      // Esc はブラウザ側でポインタロックも外す。再開はクリックで
+      if (this.paused) this.input.exitLock();
+    }
 
     if (this.mode === 'editor') return;
 
     const w = this.world;
-
-    // ---- 照準 ----
-    // ポインタロック中は入力側が持っている向きをそのまま使う。
-    // ロックできていない場合だけ、カーソル位置から向きを求め直す。
     this.input.sensitivity = T.aim.sensitivity;
-    if (!this.input.locked) {
-      const sp = this.renderer.camera.worldToScreen(w.player.x, w.player.y);
-      const m = this.renderer.displayToBuffer(this.input.mouseX, this.input.mouseY);
-      this.input.syncAimFromCursor(m.x, m.y, sp.x, sp.y);
+
+    // ---- 照準はカーソルの位置 ----
+    // ロック中もカーソル自体は画面内を自由に動くので、
+    // どちらの経路でも「カーソルの下のワールド座標を狙う」で一貫する。
+    const c = this.renderer.displayToBuffer(this.input.cursorX, this.input.cursorY);
+    const aim = this.renderer.camera.screenToWorld(c.x, c.y);
+    this.aimX = aim.x;
+    this.aimY = aim.y;
+
+    // ---- ポーズ中は世界を止める（クリックで復帰）----
+    // ロック方式ではクリックがロック取得に消えるので locked を、
+    // カーソル方式ではクリックがそのまま来るので attack を見る。
+    // 片方だけだと復帰できない環境が出る。
+    if (this.paused) {
+      if (this.input.locked || this.input.wasPressed('attack')) this.paused = false;
+      return;
     }
-    // 照準は常に「プレイヤーを中心とした円周上の一点」
-    this.aimX = w.player.x + this.input.aimX * T.aim.radius;
-    this.aimY = w.player.y + this.input.aimY * T.aim.radius;
 
     // ---- リトライ ----
     if (this.input.wasPressed('restart')) {
@@ -163,18 +169,16 @@ export class Game {
     }
     if (!w.player.alive) {
       this.deathDelay += dt;
-      if (this.deathDelay >= T.player.deathInputDelay) {
-        if (this.input.wasPressed('restart') || this.input.wasPressed('reload') || this.input.wasPressed('attack')) {
-          this.restartArea();
-          return;
-        }
+      if (this.deathDelay >= T.player.deathInputDelay && this.input.wasPressed('attack')) {
+        this.restartArea();
+        return;
       }
     }
 
     // ---- クリア後 ----
     if (w.cleared) {
       this.clearDelay += dt;
-      if (this.clearDelay > 0.8 && (this.input.wasPressed('attack') || this.input.wasPressed('interact'))) {
+      if (this.clearDelay > 0.8 && this.input.wasPressed('attack')) {
         this.nextArea();
         return;
       }
@@ -280,12 +284,16 @@ export class Game {
     const cam = this.renderer.camera;
 
     if (this.mode !== 'editor') {
-      const overview = this.input.isDown('overview');
-      cam.follow(w.player.x, w.player.y, this.aimX, this.aimY, overview, w.bounds, frameDt);
+      // カーソルの画面中心からのずれ（ワールド単位）でカメラを寄せる
+      const c = this.renderer.displayToBuffer(this.input.cursorX, this.input.cursorY);
+      const offX = (c.x - cam.viewW / 2) / cam.zoom;
+      const offY = (c.y - cam.viewH / 2) / cam.zoom;
+      cam.follow(w.player.x, w.player.y, offX, offY, this.input.isDown('look'), w.bounds, frameDt);
     }
 
     const theme = this.theme;
-    this.renderer.draw(w, theme, w.time, this.input.aimAngle);
+    const cur = this.renderer.displayToBuffer(this.input.cursorX, this.input.cursorY);
+    this.renderer.draw(w, theme, w.time, cur.x, cur.y);
 
     if (this.showDebug) {
       const ctx = this.renderer.ctx;
@@ -305,8 +313,8 @@ export class Game {
         areaCount: this.overrideLevel ? 1 : this.mission.areas.length,
         missionName: this.overrideLevel ? 'EDITOR TEST' : this.mission.name,
         difficultyName: getDifficulty().name,
-        showHelp: this.showHelp,
-        needsClick: !this.input.locked && !this.input.lockFailed,
+        showHelp: this.paused,
+        needsClick: !this.paused && !this.input.locked && !this.input.lockFailed,
         retries: this.retries,
       },
       w.time,

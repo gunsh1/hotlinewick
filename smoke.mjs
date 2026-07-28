@@ -35,37 +35,34 @@ const cy = box.y + box.height / 2;
 const shot = (n) => page.screenshot({ path: `${OUT}-${n}.png` });
 
 // ---- 最初のクリックはポインタロックの取得に使われる ----
-// ヘッドレスではロックが成立しないため、少し待って
-// カーソル方式へフォールバックさせる
 await page.mouse.move(cx + 200, cy);
 await page.mouse.click(cx + 200, cy);
 await page.waitForTimeout(1000);
 await shot('01-start');
 
-// 上へ移動してドアの高さまで行く
+// ---- エリア 1：ドアへ歩いてぶつかると蹴り開く ----
 await page.keyboard.down('KeyW');
 await page.waitForTimeout(1500);
 await page.keyboard.up('KeyW');
-// ドアへ寄る
+await shot('02-corridor');
 await page.keyboard.down('KeyD');
-await page.waitForTimeout(500);
+await page.waitForTimeout(1200);
 await page.keyboard.up('KeyD');
-await page.waitForTimeout(200);
-await shot('02-at-door');
-// ドアキック
-await page.keyboard.press('Space');
-await page.waitForTimeout(500);
+await page.waitForTimeout(300);
 await shot('03-door-kick');
 
-// ---- 交戦の多いエリアへ飛ぶ（] でエリア送り）----
+// ---- 交戦の多いエリアへ飛ぶ ----
 await page.keyboard.press('BracketRight');
 await page.keyboard.press('BracketRight');
 await page.keyboard.press('BracketRight');
 await page.waitForTimeout(600);
 await shot('04-main-floor');
 
-// SMG を持って撃ちながら前進する
-await page.mouse.move(cx + 260, cy - 120);
+// カーソルを動かして狙う（ロック中でも相対移動でカーソルが動く）
+await page.mouse.move(cx + 300, cy - 140);
+await page.waitForTimeout(200);
+
+// 左クリックで撃ちながら前進
 await page.keyboard.down('KeyW');
 await page.mouse.down();
 await page.waitForTimeout(1800);
@@ -74,38 +71,66 @@ await page.keyboard.up('KeyW');
 await page.waitForTimeout(400);
 await shot('05-firefight');
 
-// スーツガード
+// 右クリック長押し = 落とす
 await page.mouse.down({ button: 'right' });
-await page.waitForTimeout(900);
-await shot('06-guard');
+await page.waitForTimeout(500);
 await page.mouse.up({ button: 'right' });
+await page.waitForTimeout(300);
+await shot('06-drop');
 
-// 俯瞰
-await page.keyboard.down('Tab');
+// 右クリックタップ = 拾う
+await page.mouse.click(cx, cy, { button: 'right' });
+await page.waitForTimeout(400);
+await shot('07-pickup');
+
+// Q 長押し = スーツガード
+await page.keyboard.down('KeyQ');
+await page.waitForTimeout(700);
+await shot('08-guard');
+await page.keyboard.up('KeyQ');
+
+// Space = フィニッシュ / 人間盾
+await page.keyboard.press('Space');
+await page.waitForTimeout(300);
+
+// Shift = 見渡す
+await page.keyboard.down('ShiftLeft');
 await page.waitForTimeout(900);
-await shot('07-overview');
-await page.keyboard.up('Tab');
+await shot('09-look');
+await page.keyboard.up('ShiftLeft');
 await page.waitForTimeout(400);
 
-// デバッグ表示
+// F1 デバッグ表示
 await page.keyboard.press('F1');
 await page.waitForTimeout(600);
-await shot('08-debug');
+await shot('10-debug');
 await page.keyboard.press('F1');
 await page.waitForTimeout(200);
 
-// さらに撃ち合う
-await page.mouse.move(cx + 200, cy);
+// もう一戦
+await page.mouse.move(cx + 240, cy);
 await page.mouse.down();
-await page.waitForTimeout(2500);
+await page.waitForTimeout(2200);
 await page.mouse.up();
 await page.waitForTimeout(500);
-await shot('09-aftermath');
+await shot('11-aftermath');
 
-// エディタ
+// Esc = ポーズ（操作一覧）
+await page.keyboard.press('Escape');
+await page.waitForTimeout(500);
+await shot('12-pause');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+
+// R = リスタート
+await page.keyboard.press('KeyR');
+await page.waitForTimeout(500);
+await shot('13-restart');
+
+// F2 エディタ
 await page.keyboard.press('F2');
 await page.waitForTimeout(800);
-await shot('10-editor');
+await shot('14-editor');
 await page.keyboard.press('F2');
 await page.waitForTimeout(400);
 
