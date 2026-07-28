@@ -17,7 +17,7 @@ import { CAMPAIGN } from '../src/levels/campaign';
 import { loadLevel } from '../src/levels/loader';
 import { computeReachability, reachableFractionIn } from '../src/world/reachability';
 import { setDifficulty } from '../src/config/difficulty';
-import { getWeapon } from '../src/config/weapons';
+import { getWeapon, isGun } from '../src/config/weapons';
 import type { LevelData } from '../src/levels/schema';
 
 function allLevels(): { mission: string; data: LevelData }[] {
@@ -87,10 +87,19 @@ describe('全ステージの到達可能性', () => {
 
 describe('初期武器', () => {
   for (const { mission, data } of allLevels()) {
-    it(`${mission} / ${data.name} は武器を持って始まる`, () => {
+    it(`${mission} / ${data.name} は銃を持って始まる`, () => {
       expect(data.startWeapon, '初期武器が指定されていない').toBeTruthy();
-      const def = getWeapon(data.startWeapon!);
-      expect(def.category, `${data.startWeapon} は素手扱いになっている`).not.toBe('fists');
+      const def = getWeapon(data.startWeapon);
+      // 素手はもちろん、近接武器で始まるエリアも作らない
+      expect(isGun(def), `${data.startWeapon} は銃ではない`).toBe(true);
+      expect(def.magSize, `${data.startWeapon} は弾を持たない`).toBeGreaterThan(0);
+    });
+
+    it(`${mission} / ${data.name} は弾を装填した状態で始まる`, () => {
+      const w = new World();
+      setDifficulty('hotline');
+      loadLevel(w, data);
+      expect(w.player.weapon.ammo, '初期武器の弾が空になっている').toBeGreaterThan(0);
     });
   }
 });

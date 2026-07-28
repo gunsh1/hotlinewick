@@ -36,7 +36,7 @@ const area1: LevelData = {
   w: 1200,
   h: 760,
   start: { x: 80, y: 640, angle: -45 },
-  startWeapon: 'knife',
+  startWeapon: 'pistol',
   rooms: [
     { r: [20, 20, 160, 720], style: 'concrete', a: F.service[0], b: F.service[1] },
     { r: [180, 20, 260, 720], style: 'stripesH', a: F.hallway[0], b: F.hallway[1] },

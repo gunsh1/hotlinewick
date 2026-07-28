@@ -93,9 +93,9 @@ export interface LevelData {
   h: number;
   start: { x: number; y: number; angle: number };
   /**
-   * 初期武器。必須。
-   * 素手で始めさせない（'fists' は指定しない）。
-   * 開始直後に何も選択肢が無い状態を作らないため。
+   * 初期武器。必須で、必ず銃を指定する。
+   * 素手はもちろん近接武器でも始めない。
+   * 開始直後から撃てる状態にしておくため（tests/reachability.test.ts で強制）。
    */
   startWeapon: string;
   /** 全滅後にここへ到達するとクリア。省略時は全滅で即クリア */
