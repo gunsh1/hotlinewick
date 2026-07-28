@@ -83,6 +83,11 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     game.toggleAudio();
   }
+  if (e.code === 'F5') {
+    // タイトルへ戻る。章を選び直せる
+    e.preventDefault();
+    game.openTitle();
+  }
 });
 
 window.addEventListener('resize', () => {
@@ -133,15 +138,15 @@ console.info(
     '  click the canvas to lock the mouse (the cursor still moves freely)',
     '  MOVE ................. WASD',
     '  AIM .................. MOUSE',
-    '  PUNCH / SWING / SHOOT  LEFT MOUSE BUTTON',
-    '  DISARM / PICK UP / THROW  RIGHT MOUSE BUTTON',
+    '  PUNCH / SWING / SHOOT / TALK   LEFT MOUSE BUTTON',
+    '  INTERROGATE / DISARM / PICK UP / THROW  RIGHT MOUSE BUTTON',
     '  DROP ................. HOLD RIGHT MOUSE BUTTON',
     '  FINISH / HUMAN SHIELD  SPACE',
     '  DOOR KICK ............ walk into the door',
-    '  LOOK ................. SHIFT',
+    '  LOOK / SKIP DIALOGUE   SHIFT',
     '  PAUSE ................ ESC        RESTART  R',
-    '  SUIT GUARD ........... HOLD Q     RELOAD   E',
-    '  F1 debug  F2 editor  F3 difficulty  F4 audio  [ ] change area',
+    '  SUIT GUARD ........... HOLD Q     RELOAD / LOBBY SERVICES  E',
+    '  F1 debug  F2 editor  F3 difficulty  F4 audio  F5 title  [ ] change area',
     `  difficulty: ${getDifficulty().name}`,
   ].join('\n'),
 );

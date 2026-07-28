@@ -29,7 +29,16 @@ import { doorRect } from '../world/world';
 import type { World } from '../world/world';
 import { canAct, startRecovery } from './damage';
 import { doDoorKick, doMeleeSwing, doThrow } from './actions';
-import { doDeflect, doDisarm, doFinish, doGrab, doRelease, doStrike, updateShield } from './gunfu';
+import {
+  doDeflect,
+  doDisarm,
+  doFinish,
+  doGrab,
+  doInterrogate,
+  doRelease,
+  doStrike,
+  updateShield,
+} from './gunfu';
 import { nearestClosedDoorWithin, resolveAction, resolveAttack, resolveInteract } from './interact';
 import { startReload, tryFire, updateShooter } from './shooting';
 import { emitSound } from './sound';
@@ -72,7 +81,13 @@ export function updatePlayer(
   updateShield(world, dt);
 
   // ---- 防弾スーツガード（Q 長押し）----
-  const wantGuard = input.isDown('guard') && !p.suitBroken && p.suitIntegrity > 0 && p.shieldId === 0;
+  // スーツを剥がされた場面では構えそのものが出せない
+  const wantGuard =
+    !p.noSuit &&
+    input.isDown('guard') &&
+    !p.suitBroken &&
+    p.suitIntegrity > 0 &&
+    p.shieldId === 0;
   if (wantGuard) {
     if (!p.guarding) p.guardRaise = 0;
     p.guarding = true;
@@ -90,6 +105,12 @@ export function updatePlayer(
   if (free && (input.wasPressed('attack') || autoFire)) {
     const intent = resolveAttack(world);
     switch (intent.kind) {
+      case 'talk':
+        // 会話の再生は Game に任せる。ここでは「どの会話か」だけ決める。
+        // 話しかけて何も起きないと壊れて見えるので、必ず force で再生する
+        intent.actor.talked = true;
+        world.pendingDialogue = { id: intent.actor.tag || intent.actor.who, force: true };
+        break;
       case 'meleeSwing':
         doMeleeSwing(world);
         break;
@@ -155,7 +176,10 @@ function updateInteractButton(world: World, input: Input, dt: number, free: bool
 
     if (free) {
       const intent = resolveInteract(world);
-      if (intent.kind === 'disarm') {
+      if (intent.kind === 'interrogate') {
+        doInterrogate(world, intent.enemy);
+        p.interactConsumed = true;
+      } else if (intent.kind === 'disarm') {
         doDisarm(world, intent.enemy);
         p.interactConsumed = true;
       } else if (intent.kind === 'pickup') {
@@ -213,6 +237,8 @@ function moveStep(world: World, input: Input, dt: number): void {
   if (p.shieldId !== 0) speed *= T.humanShield.moveSpeedMul;
   // 硬直中は動けるが遅い（完全停止させるとテンポが死ぬ）
   if (p.recovery > 0) speed *= 0.55;
+  // 負傷。走れないので、正面から撃ち合う戦い方が成立しなくなる
+  if (p.wounded) speed *= T.player.woundedSpeedMul;
 
   const mv = input.moveVector();
   const tx = mv.x * speed;
@@ -291,5 +317,82 @@ export function pickUp(world: World, pickupId: number): void {
 export function updatePickups(world: World, dt: number): void {
   for (const pk of world.pickups) {
     if (pk.settleTimer > 0) pk.settleTimer = Math.max(0, pk.settleTimer - dt);
+  }
+}
+
+/** 金貨の半径。踏むだけで拾える距離 */
+const COIN_RANGE = 20;
+
+/**
+ * 金貨は歩いて踏むだけで拾える。
+ * 拾うのにボタンを要求すると、戦闘中に拾えなくなって
+ * 「戦いながら集める」という遊びが消える。
+ */
+export function updateCoins(world: World, dt: number): void {
+  const p = world.player;
+  let alive = 0;
+  for (const c of world.coins) {
+    if (!c.alive) {
+      c.pickTimer += dt;
+      continue;
+    }
+    if (p.alive && dist2sq(p.x, p.y, c.x, c.y) <= COIN_RANGE * COIN_RANGE) {
+      c.alive = false;
+      c.pickTimer = 0;
+      world.coinsPicked += c.n;
+      world.events.emitFx('coin', c.x, c.y, 0, 1);
+      emitSound(world, 'weapondrop', c.x, c.y, 40, p.id, true);
+      continue;
+    }
+    alive++;
+  }
+  void alive;
+}
+
+function dist2sq(ax: number, ay: number, bx: number, by: number): number {
+  const dx = ax - bx;
+  const dy = ay - by;
+  return dx * dx + dy * dy;
+}
+
+/**
+ * 会話や案内のために立っている人物の更新。
+ * 犬だけはプレイヤーについてくる。
+ */
+export function updateActors(world: World, dt: number): void {
+  const p = world.player;
+  for (const a of world.actors) {
+    if (!a.alive) continue;
+
+    // 台本による移動（cutscene）
+    if (a.moveDur > 0) {
+      a.moveT = Math.min(a.moveDur, a.moveT + dt);
+      const t = a.moveT / a.moveDur;
+      // なめらかに止まる
+      const e = t * t * (3 - 2 * t);
+      const nx = a.fromX + (a.toX - a.fromX) * e;
+      const ny = a.fromY + (a.toY - a.fromY) * e;
+      if (Math.hypot(nx - a.x, ny - a.y) > 0.01) a.angle = Math.atan2(ny - a.y, nx - a.x);
+      a.x = nx;
+      a.y = ny;
+      if (a.moveT >= a.moveDur) a.moveDur = 0;
+      continue;
+    }
+
+    // 犬。少し離れると追いつき、近ければこちらを見る
+    if (a.follow && p.alive) {
+      const dx = p.x - a.x;
+      const dy = p.y - a.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 34) {
+        const s = Math.min(T.player.speed * 0.92, (d - 30) * 5);
+        const res = moveCircle(a.x, a.y, 7, (dx / d) * s * dt, (dy / d) * s * dt, world.moveBlockers);
+        a.x = res.x;
+        a.y = res.y;
+        a.angle = Math.atan2(dy, dx);
+      } else if (d > 1) {
+        a.angle = Math.atan2(dy, dx);
+      }
+    }
   }
 }

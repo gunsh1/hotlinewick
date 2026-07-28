@@ -8,6 +8,7 @@ import { createBullet } from '../entities/factory';
 import { lineOfSight } from '../world/collision';
 import type { WeaponInstance } from '../world/types';
 import type { World } from '../world/world';
+import { breakRule } from './damage';
 import { emitSound } from './sound';
 
 /** Player / Enemy が構造的に満たすインターフェース */
@@ -72,7 +73,15 @@ export function tryFire(world: World, s: Shooter, fromPlayer: boolean): boolean 
 
   world.events.emitFx('muzzle', m.x, m.y, s.angle, def.pellets > 1 ? 1.5 : 1);
   world.events.emitFx('casing', s.x, s.y, s.angle, 1);
-  emitSound(world, def.soundKind, s.x, s.y, def.soundRadius, s.id, fromPlayer, def.id);
+  // 大音量の場所では銃声が届かない（ダンスフロア）。
+  // 音は AI への情報そのものなので、これだけで戦い方が変わる
+  emitSound(world, def.soundKind, s.x, s.y, def.soundRadius * world.soundMul, s.id, fromPlayer, def.id);
+
+  if (fromPlayer) {
+    world.playerFired = true;
+    // コンチネンタルの掟。撃った時点で破ったことになる
+    if (world.noKilling) breakRule(world);
+  }
 
   return true;
 }

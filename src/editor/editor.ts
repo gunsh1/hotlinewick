@@ -257,6 +257,8 @@ export class Editor {
           swing: 0,
           swingDir: 1,
           alive: true,
+          tag: '',
+          locked: false,
         });
         break;
       case 'door-v':
@@ -270,6 +272,8 @@ export class Editor {
           swing: 0,
           swingDir: 1,
           alive: true,
+          tag: '',
+          locked: false,
         });
         break;
       default:

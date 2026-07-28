@@ -34,6 +34,14 @@ function tileSize(style: FloorStyle): number {
       return 32;
     case 'carpet':
       return 16;
+    case 'stone':
+      return 48;
+    case 'grate':
+      return 16;
+    case 'water':
+      return 32;
+    case 'rug':
+      return 64;
     default:
       return 16;
   }
@@ -137,6 +145,87 @@ function buildFloorTile(style: FloorStyle, a: string, b: string): PixelBuf {
       }
       break;
     }
+    case 'stone': {
+      // 教会の石畳。大きさの揃わない石を目地で区切る
+      buf.rect(0, 0, S, S, a);
+      const cuts = [0, 18, 30, S];
+      for (let ry = 0; ry < cuts.length - 1; ry++) {
+        const off = ry % 2 === 0 ? 0 : 14;
+        for (let x = 0; x < S; x++) {
+          for (let y = cuts[ry]; y < cuts[ry + 1]; y++) {
+            const n = noise2((x + off) >> 2, y >> 2, 61);
+            buf.setHex(x, y, n > 0.8 ? lite : n < 0.2 ? mix(a, b, 0.5) : a);
+          }
+        }
+        for (let x = 0; x < S; x++) buf.setHex(x, cuts[ry], b);
+        for (let k = 0; k < cuts[ry + 1] - cuts[ry]; k++) {
+          buf.setHex((off + 8) % S, cuts[ry] + k, b);
+          buf.setHex((off + 34) % S, cuts[ry] + k, b);
+        }
+      }
+      break;
+    }
+
+    case 'grate': {
+      // 倉庫と埠頭の金属グレーチング。細かい格子
+      buf.rect(0, 0, S, S, a);
+      for (let i = 0; i < S; i += 4) {
+        for (let y = 0; y < S; y++) buf.setHex(i, y, b);
+      }
+      for (let y = 0; y < S; y += 8) {
+        for (let x = 0; x < S; x++) buf.setHex(x, y, lite);
+      }
+      break;
+    }
+
+    case 'water': {
+      // 浴場の湯と、埠頭の水たまり。横に流れる筋だけで水面に見える
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          const n = noise2(x >> 1, y, 71);
+          buf.setHex(x, y, n > 0.72 ? lite : n < 0.25 ? b : a);
+        }
+      }
+      for (let i = 0; i < 4; i++) {
+        const y = (i * 9 + 3) % S;
+        for (let x = 0; x < S; x++) {
+          if (((x + i * 5) >> 2) % 3 === 0) buf.setHex(x, y, shade(a, 1.5));
+        }
+      }
+      break;
+    }
+
+    case 'rug': {
+      // コンチネンタルの絨毯。縁飾りのある大きな一枚
+      buf.rect(0, 0, S, S, a);
+      const border = mix(a, b, 0.75);
+      for (let i = 0; i < S; i++) {
+        buf.setHex(i, 0, border);
+        buf.setHex(i, 1, border);
+        buf.setHex(i, S - 1, border);
+        buf.setHex(i, S - 2, border);
+        buf.setHex(0, i, border);
+        buf.setHex(1, i, border);
+        buf.setHex(S - 1, i, border);
+        buf.setHex(S - 2, i, border);
+      }
+      // 中央の菱形
+      const c = S / 2;
+      for (let d = 0; d < 14; d++) {
+        buf.setHex(c + d, c, lite);
+        buf.setHex(c - d, c, lite);
+        buf.setHex(c, c + d, lite);
+        buf.setHex(c, c - d, lite);
+      }
+      for (let d = 0; d < 10; d++) {
+        buf.setHex(c + d, c + (10 - d), border);
+        buf.setHex(c - d, c + (10 - d), border);
+        buf.setHex(c + d, c - (10 - d), border);
+        buf.setHex(c - d, c - (10 - d), border);
+      }
+      break;
+    }
+
     case 'plain':
     default: {
       buf.rect(0, 0, S, S, a);
@@ -272,6 +361,17 @@ const FURN: Record<FurnitureKind, FurnStyle> = {
   desk: { top: '#3e2c1a', side: '#22170d', detail: '#7a5c34' },
   bar: { top: '#402613', side: '#231409', detail: '#b0862e' },
   pedestal: { top: '#3c3a34', side: '#212019', detail: '#c8a044' },
+  // ---- 物語のために追加した分 ----
+  bath: { top: '#1c4a5c', side: '#123240', detail: '#7fd8f0' },
+  pew: { top: '#3a2a18', side: '#1f160c', detail: '#6a4c2c' },
+  altar: { top: '#4a463a', side: '#28251d', detail: '#e0c060' },
+  car: { top: '#1e2028', side: '#0c0e12', detail: '#8a1a24' },
+  piano: { top: '#141218', side: '#08070a', detail: '#e8e4dc' },
+  safe: { top: '#2a2c34', side: '#141519', detail: '#c0a040' },
+  locker: { top: '#2c3640', side: '#161c22', detail: '#5c6c78' },
+  gurney: { top: '#8a9098', side: '#4a5058', detail: '#e8eef0' },
+  shelf: { top: '#33281c', side: '#1a1410', detail: '#8a7050' },
+  fireplace: { top: '#2a2622', side: '#141210', detail: '#ff7a2a' },
 };
 
 const furnCache = new Map<string, HTMLCanvasElement>();
@@ -364,6 +464,120 @@ export function furnitureSprite(kind: FurnitureKind, w: number, h: number): HTML
       b.rect(2, 2, Math.max(1, w - 4), Math.max(1, h - 4), st.top);
       b.rect(Math.floor(w / 2) - 3, Math.floor(h / 2) - 3, 6, 6, st.detail);
       break;
+
+    case 'bath': {
+      // 湯船。縁だけタイルで、中は湯
+      b.rect(0, 0, w, h, st.side);
+      b.rect(3, 3, Math.max(1, w - 6), Math.max(1, h - 6), st.top);
+      for (let y = 4; y < h - 4; y += 5) {
+        for (let x = 4; x < w - 4; x++) {
+          if (((x + y) >> 1) % 4 === 0) b.setHex(x, y, st.detail);
+        }
+      }
+      break;
+    }
+
+    case 'pew': {
+      // 長椅子。背もたれと座面
+      b.rect(0, 0, w, h, st.side);
+      b.rect(0, 0, w, Math.max(2, Math.floor(h * 0.4)), st.detail);
+      b.rect(0, Math.max(2, Math.floor(h * 0.4)), w, 1, st.side);
+      b.rect(1, Math.max(3, Math.floor(h * 0.45)), Math.max(1, w - 2), Math.max(1, h - Math.floor(h * 0.45) - 2), st.top);
+      break;
+    }
+
+    case 'altar': {
+      b.rect(0, 0, w, h, st.side);
+      b.rect(2, 2, Math.max(1, w - 4), Math.max(1, h - 4), st.top);
+      // 燭台を左右に
+      b.rect(4, Math.floor(h / 2) - 2, 3, 5, st.detail);
+      b.rect(w - 7, Math.floor(h / 2) - 2, 3, 5, st.detail);
+      b.rect(Math.floor(w / 2) - 1, 3, 3, Math.max(1, h - 6), st.detail);
+      b.rect(Math.floor(w / 2) - 4, Math.floor(h / 2) - 1, 9, 3, st.detail);
+      break;
+    }
+
+    case 'car': {
+      // 上から見た車。屋根・窓・ボンネット
+      b.rect(0, 0, w, h, st.side);
+      const long = w >= h;
+      const inset = 3;
+      b.rect(inset, inset, Math.max(1, w - inset * 2), Math.max(1, h - inset * 2), st.top);
+      if (long) {
+        b.rect(Math.floor(w * 0.32), 5, Math.floor(w * 0.36), Math.max(1, h - 10), '#3a4a5e');
+        b.rect(2, Math.floor(h / 2) - 2, 2, 5, st.detail);
+        b.rect(w - 4, Math.floor(h / 2) - 2, 2, 5, st.detail);
+      } else {
+        b.rect(5, Math.floor(h * 0.32), Math.max(1, w - 10), Math.floor(h * 0.36), '#3a4a5e');
+        b.rect(Math.floor(w / 2) - 2, 2, 5, 2, st.detail);
+        b.rect(Math.floor(w / 2) - 2, h - 4, 5, 2, st.detail);
+      }
+      break;
+    }
+
+    case 'piano': {
+      b.rect(0, 0, w, h, st.top);
+      b.rect(2, 2, Math.max(1, w - 4), Math.max(1, h - 4), st.side);
+      // 鍵盤
+      const kb = Math.max(3, Math.floor(h * 0.3));
+      b.rect(3, h - kb - 2, Math.max(1, w - 6), kb, st.detail);
+      for (let x = 4; x < w - 4; x += 3) b.rect(x, h - kb - 2, 1, kb, '#181418');
+      break;
+    }
+
+    case 'safe': {
+      b.rect(0, 0, w, h, st.side);
+      b.rect(2, 2, Math.max(1, w - 4), Math.max(1, h - 4), st.top);
+      const cx = Math.floor(w / 2);
+      const cy = Math.floor(h / 2);
+      b.circle(cx, cy, Math.min(w, h) * 0.22, st.detail);
+      b.circle(cx, cy, Math.min(w, h) * 0.12, st.side);
+      b.rect(cx - 1, cy - Math.floor(Math.min(w, h) * 0.3), 3, Math.floor(Math.min(w, h) * 0.16), st.detail);
+      break;
+    }
+
+    case 'locker': {
+      b.rect(0, 0, w, h, st.top);
+      const cols = Math.max(1, Math.round(w / 22));
+      for (let i = 1; i < cols; i++) b.rect(Math.round((w * i) / cols), 0, 1, h, st.side);
+      for (let i = 0; i < cols; i++) {
+        b.rect(Math.round((w * (i + 0.7)) / cols), Math.floor(h / 2) - 1, 2, 3, st.detail);
+      }
+      break;
+    }
+
+    case 'gurney': {
+      b.rect(0, 0, w, h, st.side);
+      b.rect(2, 2, Math.max(1, w - 4), Math.max(1, h - 4), st.detail);
+      b.rect(3, 3, Math.max(1, w - 6), 3, st.top);
+      b.rect(3, h - 6, Math.max(1, w - 6), 3, st.top);
+      break;
+    }
+
+    case 'shelf': {
+      b.rect(0, 0, w, h, st.side);
+      const rows = Math.max(1, Math.round(h / 14));
+      for (let i = 0; i < rows; i++) {
+        const y = Math.round((h * i) / rows) + 1;
+        b.rect(1, y, Math.max(1, w - 2), Math.max(1, Math.round(h / rows) - 3), st.top);
+        for (let x = 2; x < w - 2; x += 5) {
+          if (noise2(x, y, 23) > 0.4) b.rect(x, y, 3, Math.max(1, Math.round(h / rows) - 4), st.detail);
+        }
+      }
+      break;
+    }
+
+    case 'fireplace': {
+      b.rect(0, 0, w, h, st.side);
+      b.rect(2, 2, Math.max(1, w - 4), Math.max(1, h - 4), st.top);
+      // 炎
+      const fw = Math.max(4, Math.floor(w * 0.5));
+      const fx0 = Math.floor((w - fw) / 2);
+      b.rect(fx0, Math.floor(h * 0.4), fw, Math.max(2, Math.floor(h * 0.45)), '#8a3010');
+      b.rect(fx0 + 1, Math.floor(h * 0.5), Math.max(1, fw - 2), Math.max(1, Math.floor(h * 0.3)), st.detail);
+      b.rect(fx0 + 2, Math.floor(h * 0.58), Math.max(1, fw - 4), Math.max(1, Math.floor(h * 0.18)), '#ffd06a');
+      break;
+    }
 
     case 'counter':
     default:

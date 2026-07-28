@@ -82,6 +82,14 @@ export function updateBullets(world: World, dt: number): void {
         }
         case 'enemy': {
           const e = hit.enemy!;
+          // 名前のある相手は銃では倒せない。崩してフィニッシュするしかない
+          if (e.boss !== null) {
+            world.events.emitFx('bossBlock', b.x, b.y, Math.atan2(-dirY, -dirX), 1);
+            emitSound(world, 'melee', b.x, b.y, 140, e.id, false);
+            noticeIncoming(e, b.px, b.py, b.fromPlayer);
+            b.alive = false;
+            break;
+          }
           if (isArmorBlocked(e, b.px, b.py)) {
             // 正面装甲に弾かれる。倒すには回り込むか崩す必要がある
             world.events.emitFx('impact', b.x, b.y, Math.atan2(-dirY, -dirX), 1.4);

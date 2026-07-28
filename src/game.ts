@@ -3,6 +3,12 @@
  *
  * 更新順序がそのまま挙動の仕様になるので、ここを読めば
  * 「何がどの順に決まるか」が分かるようにしてある。
+ *
+ * 物語が入ったことで、状態が「戦っている / 話している / 見ている」の
+ * 三つに増えた。優先順位は上から
+ *   タイトル > カード > 会話 > 台本（cutscene）> 通常の更新
+ * で、上のものが動いている間は下を一切進めない。
+ * ここを混ぜると、会話中に敵が動いて撃たれるような事故が起きる。
  */
 
 import { T } from './config/tuning';
@@ -17,14 +23,21 @@ import { loadLevel } from './levels/loader';
 import { getTheme, type LevelData, type Theme } from './levels/schema';
 import { Renderer } from './render/renderer';
 import { drawHud } from './render/hud';
+import { drawCard, drawDialogue, drawFade, drawRuleBroken } from './render/storyui';
 import { drawDebugPanel, drawDebugWorld, recordSoundEchoes, updateEchoes } from './render/debug';
 import { warmupSprites } from './render/spritegen';
 import { updateDoors, updateKnockdownSlide, updateThrown } from './systems/actions';
 import { updateEnemies } from './systems/ai/brain';
 import { updateBullets } from './systems/bullets';
-import { updatePickups, updatePlayer } from './systems/player';
+import { updateActors, updateCoins, updatePickups, updatePlayer } from './systems/player';
 import { World } from './world/world';
 import { dist2 } from './core/math';
+import { CardRunner, DialogueRunner } from './story/dialogue';
+import { CARDS, DIALOGUES } from './story/chapters';
+import { ScriptRunner, type ScriptHost } from './story/runner';
+import { loadSave, writeSave, type SaveData } from './save';
+import { TitleScreen } from './ui/title';
+import { LobbyMenu, SERVICES } from './ui/lobby';
 
 export type GameMode = 'playing' | 'editor';
 
@@ -53,6 +66,24 @@ export class Game {
   /** エディタが差し込む一時レベル。null ならキャンペーン */
   overrideLevel: LevelData | null = null;
 
+  // ---- 物語 ----
+  dialogue = new DialogueRunner();
+  card = new CardRunner();
+  script: ScriptRunner;
+  title = new TitleScreen();
+  lobby = new LobbyMenu();
+  save: SaveData;
+  /** 持ち越しの金貨。エリアで拾った分はクリア時に加算する */
+  coins = 0;
+  bought = new Set<string>();
+
+  /** 暗転 0..1 */
+  private fade = 0;
+  private fadeTo = 0;
+  private fadeSpeed = 0;
+  /** 台本がカメラを預かっている間の目標 */
+  private camTarget: { x: number; y: number; t: number; left: number } | null = null;
+
   private aimX = 0;
   private aimY = 0;
 
@@ -62,6 +93,13 @@ export class Game {
     loadDifficulty();
     // 全方向ぶんのスプライトを先に焼いておく（初回描画のカクつきを避ける）
     warmupSprites();
+
+    this.save = loadSave();
+    this.coins = this.save.coins;
+    this.bought = new Set(this.save.bought);
+    this.dialogue.loadSeen(this.save.seen);
+    this.script = new ScriptRunner(this.makeHost());
+    this.title.open(this.save.unlocked);
   }
 
   get mission(): Mission {
@@ -77,12 +115,53 @@ export class Game {
     return getTheme(this.level.theme);
   }
 
+  // ---------------------------------------------------------------- 物語の窓口
+
+  private makeHost(): ScriptHost {
+    return {
+      startDialogue: (id, force) => this.startDialogue(id, force),
+      dialogueActive: () => this.dialogue.active,
+      startCard: (lines) => this.card.start(lines),
+      cardActive: () => this.card.active,
+      setCameraTarget: (x, y, t) => {
+        this.camTarget = { x, y, t: Math.max(0.01, t), left: Math.max(0.01, t) };
+      },
+      setFade: (to, t) => {
+        this.fadeTo = to;
+        this.fadeSpeed = t <= 0 ? 999 : Math.abs(to - this.fade) / t;
+      },
+      shake: (p) => this.renderer.camera.addShake(p),
+      playSound: (id) => {
+        if (id === 'clear') sfx.clear();
+      },
+      endScene: () => {
+        this.world.cleared = true;
+        this.clearDelay = 0;
+      },
+    };
+  }
+
+  startDialogue(id: string, force: boolean): boolean {
+    const started = this.dialogue.start(id, DIALOGUES[id], force);
+    if (started) this.persist();
+    return started;
+  }
+
+  private persist(): void {
+    this.save.unlocked = Math.max(this.save.unlocked, this.missionIndex);
+    this.save.coins = this.coins;
+    this.save.seen = this.dialogue.savedSeen();
+    this.save.bought = [...this.bought];
+    writeSave(this.save);
+  }
+
   // ---------------------------------------------------------------- 進行
 
   startArea(resetRetries = true): void {
     const data = this.level;
     // 同じエリアは同じ乱数で始める。「さっきと同じことをしたのに結果が違う」を減らす
     loadLevel(this.world, data, 1000 + this.areaIndex * 37 + this.missionIndex * 911);
+    this.applyPurchases();
 
     this.renderer.effects.clear();
     this.renderer.effects.initDecals(data.w, data.h);
@@ -93,9 +172,34 @@ export class Game {
     this.deathDelay = 0;
     if (resetRetries) this.retries = 0;
 
+    this.dialogue.stop();
+    this.card.stop();
+    this.lobby.close();
+    this.camTarget = null;
+    // 台本のある場面は自前で明けるので、暗転から始める
+    const hasTimeline = (data.script?.timeline?.length ?? 0) > 0;
+    this.fade = hasTimeline ? 1 : 0;
+    this.fadeTo = this.fade;
+    this.fadeSpeed = 0;
+
+    this.script.load(data.script);
+    if (data.card) this.card.start(data.card);
+    if (data.introDialogue) this.startDialogue(data.introDialogue, false);
+
     music.setTheme(this.theme);
     music.restore();
     music.setIntensity(0);
+    this.persist();
+  }
+
+  /** ロビーで買ったものを反映する */
+  private applyPurchases(): void {
+    const p = this.world.player;
+    if (this.bought.has('suit') && !p.noSuit) {
+      p.suitMax += 30;
+      p.suitIntegrity = p.suitMax;
+    }
+    if (this.bought.has('mags')) p.weapon.spareMags += 1;
   }
 
   restartArea(): void {
@@ -109,10 +213,21 @@ export class Game {
       this.startArea();
       return;
     }
+    // 拾った金貨を持ち越す
+    this.coins += this.world.coinsPicked;
     this.areaIndex++;
     if (this.areaIndex >= this.mission.areas.length) {
       this.areaIndex = 0;
-      this.missionIndex = (this.missionIndex + 1) % CAMPAIGN.length;
+      this.missionIndex++;
+      if (this.missionIndex >= CAMPAIGN.length) {
+        // 全編クリア。エンディングのカードを出してタイトルへ戻す
+        this.missionIndex = 0;
+        this.persist();
+        this.card.start(CARDS.ending);
+        this.title.open(CAMPAIGN.length - 1);
+        this.startArea();
+        return;
+      }
     }
     this.startArea();
   }
@@ -127,13 +242,29 @@ export class Game {
     this.startArea();
   }
 
+  startMission(index: number): void {
+    this.missionIndex = Math.max(0, Math.min(CAMPAIGN.length - 1, index));
+    this.areaIndex = 0;
+    this.overrideLevel = null;
+    this.startArea();
+  }
+
   // ---------------------------------------------------------------- 更新
 
   update(dt: number): void {
     this.input.beginFrame();
+    this.updateFade(dt);
 
     // ---- 常時受け付けるキー ----
     if (this.input.wasPressed('debug')) this.showDebug = !this.showDebug;
+
+    // ---- タイトル ----
+    if (this.title.active) {
+      const r = this.title.update(this.input, dt);
+      if (r.kind === 'start') this.startMission(r.mission);
+      return;
+    }
+
     if (this.input.wasPressed('pause')) {
       this.paused = !this.paused;
       // Esc はブラウザ側でポインタロックも外す。再開はクリックで
@@ -146,19 +277,32 @@ export class Game {
     this.input.sensitivity = T.aim.sensitivity;
 
     // ---- 照準はカーソルの位置 ----
-    // ロック中もカーソル自体は画面内を自由に動くので、
-    // どちらの経路でも「カーソルの下のワールド座標を狙う」で一貫する。
     const c = this.renderer.displayToBuffer(this.input.cursorX, this.input.cursorY);
     const aim = this.renderer.camera.screenToWorld(c.x, c.y);
     this.aimX = aim.x;
     this.aimY = aim.y;
 
     // ---- ポーズ中は世界を止める（クリックで復帰）----
-    // ロック方式ではクリックがロック取得に消えるので locked を、
-    // カーソル方式ではクリックがそのまま来るので attack を見る。
-    // 片方だけだと復帰できない環境が出る。
     if (this.paused) {
       if (this.input.locked || this.input.wasPressed('attack')) this.paused = false;
+      return;
+    }
+
+    // ---- 幕間のカード。世界は完全に止まる ----
+    if (this.card.active) {
+      this.card.update(dt, this.input);
+      return;
+    }
+
+    // ---- 会話。世界は完全に止まる ----
+    if (this.dialogue.active) {
+      this.dialogue.update(dt, this.input);
+      return;
+    }
+
+    // ---- 掟を破った。失敗として扱う ----
+    if (w.ruleBroken) {
+      if (this.input.wasPressed('restart') || this.input.wasPressed('attack')) this.restartArea();
       return;
     }
 
@@ -178,6 +322,8 @@ export class Game {
     // ---- クリア後 ----
     if (w.cleared) {
       this.clearDelay += dt;
+      const outro = this.level.outroDialogue;
+      if (outro && this.clearDelay > 0.5 && this.startDialogue(outro, false)) return;
       if (this.clearDelay > 0.8 && this.input.wasPressed('attack')) {
         this.nextArea();
         return;
@@ -196,19 +342,38 @@ export class Game {
     }
 
     w.time += dt;
+    w.playerFired = false;
 
     // 前フレームまでに発生した音を「今フレームで聞こえる音」に確定させる
     w.events.flushSounds();
     if (this.showDebug) recordSoundEchoes(w);
 
     // ---- 論理更新 ----
-    updatePlayer(w, this.input, dt, this.aimX, this.aimY);
-    updateEnemies(w, dt);
-    updateBullets(w, dt);
-    updateThrown(w, dt);
-    updateKnockdownSlide(w);
+    const isCutscene = w.kind === 'cutscene';
+    if (!isCutscene) {
+      updatePlayer(w, this.input, dt, this.aimX, this.aimY);
+      updateEnemies(w, dt);
+      updateBullets(w, dt);
+      updateThrown(w, dt);
+      updateKnockdownSlide(w);
+      updatePickups(w, dt);
+      updateCoins(w, dt);
+    }
     updateDoors(w, dt);
-    updatePickups(w, dt);
+    updateActors(w, dt);
+
+    // ---- 場面のスクリプト ----
+    this.script.update(w, dt);
+
+    // ---- ロビーのサービス ----
+    if (w.kind === 'lobby') this.updateLobby(dt);
+
+    // ---- システムから上がってきた会話の要求 ----
+    if (w.pendingDialogue) {
+      const req = w.pendingDialogue;
+      w.pendingDialogue = null;
+      this.startDialogue(req.id, req.force);
+    }
 
     // コンボ
     if (w.comboTimer > 0) {
@@ -238,9 +403,44 @@ export class Game {
     this.updateMusic(dt);
   }
 
+  private updateLobby(dt: number): void {
+    if (this.input.wasPressed('reload')) this.lobby.toggle();
+    const bought = this.lobby.update(this.input, dt, this.coins + this.world.coinsPicked, this.bought);
+    if (bought) {
+      // 先にこの場面で拾った分から使う
+      let need = bought.cost;
+      const fromArea = Math.min(this.world.coinsPicked, need);
+      this.world.coinsPicked -= fromArea;
+      need -= fromArea;
+      this.coins -= need;
+      this.bought.add(bought.id);
+      this.applyOnePurchase(bought.id);
+      this.persist();
+    }
+  }
+
+  private applyOnePurchase(id: string): void {
+    const p = this.world.player;
+    if (id === 'suit' && !p.noSuit) {
+      p.suitMax += 30;
+      p.suitIntegrity = p.suitMax;
+    }
+    if (id === 'mags') p.weapon.spareMags += 1;
+    void SERVICES;
+  }
+
+  private updateFade(dt: number): void {
+    if (this.fade === this.fadeTo) return;
+    const step = this.fadeSpeed * dt;
+    if (Math.abs(this.fadeTo - this.fade) <= step) this.fade = this.fadeTo;
+    else this.fade += Math.sign(this.fadeTo - this.fade) * step;
+  }
+
   private checkClear(dt: number): void {
     const w = this.world;
     if (w.cleared || !w.player.alive) return;
+    // cutscene は台本の end だけで終わる
+    if (w.kind === 'cutscene') return;
     if (w.aliveEnemies() > 0) return;
 
     if (w.exit) {
@@ -268,7 +468,7 @@ export class Game {
     }
 
     // 戦闘開始と同時に強くなる（企画書 14 章）
-    let target = 0.12;
+    let target = w.combatEnabled ? 0.12 : 0.05;
     if (searching > 0) target = 0.4;
     if (alerted > 0) target = Math.min(1, 0.65 + alerted * 0.12);
     if (!w.player.alive) target = 0.05;
@@ -282,18 +482,36 @@ export class Game {
     this.renderer.resize();
     const w = this.world;
     const cam = this.renderer.camera;
+    const theme = this.theme;
 
-    if (this.mode !== 'editor') {
-      // カーソルの画面中心からのずれ（ワールド単位）でカメラを寄せる
-      const c = this.renderer.displayToBuffer(this.input.cursorX, this.input.cursorY);
-      const offX = (c.x - cam.viewW / 2) / cam.zoom;
-      const offY = (c.y - cam.viewH / 2) / cam.zoom;
-      cam.follow(w.player.x, w.player.y, offX, offY, this.input.isDown('look'), w.bounds, frameDt);
+    if (this.title.active) {
+      const ctx = this.renderer.ctx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.title.draw(ctx, theme);
+      return;
     }
 
-    const theme = this.theme;
+    if (this.mode !== 'editor') {
+      if (this.camTarget) {
+        // 台本がカメラを預かっている間は、そちらへ寄る
+        const t = this.camTarget;
+        t.left = Math.max(0, t.left - frameDt);
+        cam.follow(t.x, t.y, 0, 0, false, w.bounds, frameDt);
+        if (t.left <= 0) this.camTarget = null;
+      } else {
+        // カーソルの画面中心からのずれ（ワールド単位）でカメラを寄せる
+        const c = this.renderer.displayToBuffer(this.input.cursorX, this.input.cursorY);
+        const offX = (c.x - cam.viewW / 2) / cam.zoom;
+        const offY = (c.y - cam.viewH / 2) / cam.zoom;
+        const look = this.input.isDown('look') && w.kind !== 'cutscene';
+        cam.follow(w.player.x, w.player.y, offX, offY, look, w.bounds, frameDt);
+      }
+    }
+
     const cur = this.renderer.displayToBuffer(this.input.cursorX, this.input.cursorY);
-    this.renderer.draw(w, theme, w.time, cur.x, cur.y);
+    // カットシーンではレティクルも射線も出さない
+    const showAim = w.kind !== 'cutscene';
+    this.renderer.draw(w, theme, w.time, showAim ? cur.x : -999, showAim ? cur.y : -999);
 
     if (this.showDebug) {
       const ctx = this.renderer.ctx;
@@ -303,22 +521,37 @@ export class Game {
       ctx.restore();
     }
 
-    drawHud(
-      this.renderer.ctx,
-      w,
-      theme,
-      {
-        areaName: this.level.name,
-        areaIndex: this.overrideLevel ? 0 : this.areaIndex,
-        areaCount: this.overrideLevel ? 1 : this.mission.areas.length,
-        missionName: this.overrideLevel ? 'EDITOR TEST' : this.mission.name,
-        difficultyName: getDifficulty().name,
-        showHelp: this.paused,
-        needsClick: !this.paused && !this.input.locked && !this.input.lockFailed,
-        retries: this.retries,
-      },
-      w.time,
-    );
+    const ctx = this.renderer.ctx;
+
+    if (w.kind !== 'cutscene') {
+      drawHud(
+        ctx,
+        w,
+        theme,
+        {
+          areaName: this.level.name,
+          areaIndex: this.overrideLevel ? 0 : this.areaIndex,
+          areaCount: this.overrideLevel ? 1 : this.mission.areas.length,
+          missionName: this.overrideLevel ? 'EDITOR TEST' : this.mission.name,
+          difficultyName: getDifficulty().name,
+          showHelp: this.paused,
+          needsClick: !this.paused && !this.input.locked && !this.input.lockFailed,
+          retries: this.retries,
+          coins: this.coins + w.coinsPicked,
+          ruleText: w.noKilling ? w.ruleText : '',
+        },
+        w.time,
+      );
+    }
+
+    if (w.kind === 'lobby') {
+      this.lobby.draw(ctx, theme, this.coins + w.coinsPicked, this.bought);
+    }
+
+    drawFade(ctx, this.fade);
+    drawDialogue(ctx, this.dialogue, theme, w.time);
+    drawCard(ctx, this.card, theme);
+    if (w.ruleBroken) drawRuleBroken(ctx, w.ruleText);
   }
 
   /** 内部バッファへのデバッグ描画。present() の前に呼ぶ */
@@ -342,5 +575,9 @@ export class Game {
     } else {
       music.stop();
     }
+  }
+
+  openTitle(): void {
+    this.title.open(this.save.unlocked);
   }
 }

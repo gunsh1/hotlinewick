@@ -5,13 +5,18 @@
  *   1. 全ステージを実際にシミュレートして例外・NaN・無限ループを検出する
  *   2. ステージ配置のミス（壁の中に敵がいる、開始地点が壁の中）を検出する
  * レベルは手で数値を書くので、2 が特に効く。
+ *
+ * 物語が入って場面の種別が増えたので、検査も種別ごとに分ける。
+ *   combat  … 全部を検査する
+ *   walk / lobby … 敵はいない。配置と到達だけ検査する
+ *   cutscene … 台本が動かすだけなので、シミュレーションからは外す
  */
 
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/world/world';
 import { CAMPAIGN } from '../src/levels/campaign';
 import { loadLevel } from '../src/levels/loader';
-import { updatePlayer, updatePickups } from '../src/systems/player';
+import { updateActors, updateCoins, updatePlayer, updatePickups } from '../src/systems/player';
 import { updateEnemies } from '../src/systems/ai/brain';
 import { updateBullets } from '../src/systems/bullets';
 import { updateDoors, updateKnockdownSlide, updateThrown } from '../src/systems/actions';
@@ -19,7 +24,7 @@ import { circleRectOverlap } from '../src/world/collision';
 import { emitSound, hearStrength } from '../src/systems/sound';
 import { setDifficulty } from '../src/config/difficulty';
 import type { Input } from '../src/core/input';
-import type { LevelData } from '../src/levels/schema';
+import type { LevelData, SceneKind } from '../src/levels/schema';
 
 /** Input の最小スタブ。押しっぱなし / 押した瞬間をテスト側から制御する */
 function stubInput(opts: { held?: string[]; pressed?: string[]; move?: { x: number; y: number } } = {}): Input {
@@ -50,6 +55,8 @@ function step(w: World, input: Input, aimX: number, aimY: number): void {
   updateKnockdownSlide(w);
   updateDoors(w, DT);
   updatePickups(w, DT);
+  updateCoins(w, DT);
+  updateActors(w, DT);
   if (w.comboTimer > 0) {
     w.comboTimer -= DT;
     if (w.comboTimer <= 0) w.combo = 0;
@@ -57,16 +64,25 @@ function step(w: World, input: Input, aimX: number, aimY: number): void {
   w.events.clearFx();
 }
 
-function allLevels(): { mission: string; data: LevelData }[] {
-  const out: { mission: string; data: LevelData }[] = [];
+interface Entry {
+  mission: string;
+  data: LevelData;
+  kind: SceneKind;
+}
+
+function allLevels(): Entry[] {
+  const out: Entry[] = [];
   for (const m of CAMPAIGN) {
-    for (const a of m.areas) out.push({ mission: m.name, data: a });
+    for (const a of m.areas) out.push({ mission: m.name, data: a, kind: a.kind ?? 'combat' });
   }
   return out;
 }
 
+const PLAYABLE = allLevels().filter((e) => e.kind !== 'cutscene');
+const COMBAT = allLevels().filter((e) => e.kind === 'combat');
+
 describe('ステージ配置の健全性', () => {
-  for (const { mission, data } of allLevels()) {
+  for (const { mission, data, kind } of allLevels()) {
     describe(`${mission} / ${data.name}`, () => {
       const w = new World();
       setDifficulty('hotline');
@@ -104,6 +120,17 @@ describe('ステージ配置の健全性', () => {
         }
       });
 
+      it('金貨が壁や家具の中にない', () => {
+        for (const c of w.coins) {
+          for (const r of w.moveBlockers) {
+            expect(
+              circleRectOverlap(c.x, c.y, 6, r),
+              `coin (${c.x},${c.y}) が ${JSON.stringify(r)} の中にある`,
+            ).toBe(false);
+          }
+        }
+      });
+
       it('全エンティティがステージ境界内にいる', () => {
         const b = w.bounds;
         expect(w.player.x).toBeGreaterThan(b.x);
@@ -122,16 +149,59 @@ describe('ステージ配置の健全性', () => {
         }
       });
 
-      it('敵と脱出地点が存在する', () => {
-        expect(w.enemies.length).toBeGreaterThan(0);
-        expect(w.exit).not.toBeNull();
+      it('部屋の指定漏れが無い', () => {
+        // どの部屋にも属さない場所はテーマ既定の床になる（renderer 側で
+        // 先に全面を塗ってある）。ドアの開口部＝壁の厚みぶんの帯は
+        // 必ずそうなるので、点で見ると必ず引っかかる。
+        //
+        // 捕まえたいのは「部屋の矩形を丸ごと書き忘れた」場合なので、
+        // 面積の割合で見る。開口部の帯は全体の数パーセントにしかならない。
+        if (!data.rooms || data.rooms.length === 0) return;
+        let total = 0;
+        let uncovered = 0;
+        for (let y = 30; y < data.h - 30; y += 20) {
+          for (let x = 30; x < data.w - 30; x += 20) {
+            total++;
+            const ok = data.rooms.some(
+              (rm) =>
+                x >= rm.r[0] && x <= rm.r[0] + rm.r[2] && y >= rm.r[1] && y <= rm.r[1] + rm.r[3],
+            );
+            if (!ok) uncovered++;
+          }
+        }
+        const ratio = uncovered / Math.max(1, total);
+        expect(ratio, `床が部屋に属さない割合が高すぎる (${Math.round(ratio * 100)}%)`).toBeLessThan(
+          0.12,
+        );
       });
+
+      if (kind === 'combat') {
+        it('敵と脱出地点が存在する', () => {
+          expect(w.enemies.length).toBeGreaterThan(0);
+          expect(w.exit).not.toBeNull();
+        });
+
+        it('初期武器が銃である', () => {
+          // 例外は「奪われた場面」だけ。そこは playerState で明示する
+          if (data.playerState?.noSuit) return;
+          expect(data.startWeapon, `${data.id} の初期武器`).not.toBe('fists');
+        });
+      }
+
+      if (kind === 'walk' || kind === 'lobby') {
+        it('戦わない場面には敵がいない', () => {
+          expect(w.enemies.length).toBe(0);
+        });
+        it('戦わない場面には出口がある', () => {
+          expect(w.exit).not.toBeNull();
+        });
+      }
     });
   }
 });
 
 describe('全ステージのシミュレーション', () => {
-  for (const { mission, data } of allLevels()) {
+  for (const { mission, data } of PLAYABLE) {
     it(`${mission} / ${data.name} を 8 秒間まわして破綻しない`, () => {
       const w = new World();
       setDifficulty('hotline');
@@ -167,11 +237,11 @@ describe('全ステージのシミュレーション', () => {
  *
  * これはレベルデザインの性質でもある。敵が全員バラバラの部屋に孤立していると、
  * AI が正しくても連鎖が起きずゲームが企画書の狙いから外れる。
- * 各ステージについて「ここで撃てば 2 体以上が同時に動く」場所が
+ * 各戦闘ステージについて「ここで撃てば 2 体以上が同時に動く」場所が
  * 存在することを検証する。
  */
 describe('一発の銃声で複数の敵が動きうるか', () => {
-  for (const { mission, data } of allLevels()) {
+  for (const { mission, data } of COMBAT) {
     it(`${mission} / ${data.name}`, () => {
       const w = new World();
       setDifficulty('hotline');
@@ -180,7 +250,7 @@ describe('一発の銃声で複数の敵が動きうるか', () => {
       let best = 0;
       let bestAt = '';
       for (const src of w.enemies) {
-        emitSound(w, 'gunshot', src.x, src.y, 420, -1, true);
+        emitSound(w, 'gunshot', src.x, src.y, 420 * w.soundMul, -1, true);
         w.events.flushSounds();
         const s = w.events.sounds[0];
         let heard = 0;
@@ -194,13 +264,24 @@ describe('一発の銃声で複数の敵が動きうるか', () => {
         w.events.flushSounds();
       }
 
-      expect(best, `最大でも ${best} 体しか同時に動かない（最良地点 ${bestAt}）`).toBeGreaterThanOrEqual(2);
+      // 音を潰してある場所（ダンスフロア）は逆に「届かないこと」が仕様。
+      // ここを一律の基準で検査すると、その設計を壊す方向へ直してしまう
+      const muffled = (data.rules?.soundMul ?? 1) < 0.6;
+      if (muffled) {
+        expect(best, `音を潰した場所なのに ${best} 体に届いている`).toBeLessThanOrEqual(1);
+      } else {
+        expect(
+          best,
+          `最大でも ${best} 体しか同時に動かない（最良地点 ${bestAt}）`,
+        ).toBeGreaterThanOrEqual(2);
+      }
     });
   }
 });
 
 describe('プレイヤーの基本操作', () => {
-  const data = CAMPAIGN[0].areas[0];
+  // 戦闘の場面で確かめる。walk では攻撃が封じられているため
+  const data = COMBAT[0].data;
 
   it('入力がなければ動かない', () => {
     const w = new World();

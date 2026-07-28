@@ -1,13 +1,30 @@
-﻿/**
+/**
  * レベルデータのスキーマ。
  * この型はそのまま JSON の形。エディタが吐く JSON をコピーして
  * levels/data/*.ts に貼れば追加できる。
  */
 
 import type { EnemyType } from '../world/types';
+import type { SceneScript } from '../story/script';
 
 /** [x, y, w, h] */
 export type RectTuple = [number, number, number, number];
+
+/**
+ * 場面の種別。
+ *
+ * 物語を語るために「戦わない場面」が要る。ここを型で分けておくと、
+ * 攻撃の封じ方・クリア条件・カメラの扱いが 1 箇所で決まる。
+ */
+export type SceneKind =
+  /** 通常の戦闘。全滅 + exit 到達でクリア */
+  | 'combat'
+  /** 敵のいない場面。歩いて話すだけ。攻撃は不発になる */
+  | 'walk'
+  /** コンチネンタルのロビー。walk + 金貨の使用 */
+  | 'lobby'
+  /** 操作を完全に奪う場面。スクリプトだけが動かす */
+  | 'cutscene';
 
 export interface LevelEnemy {
   x: number;
@@ -18,7 +35,20 @@ export interface LevelEnemy {
   weapon?: string;
   /** 巡回地点 [[x, y], ...] */
   patrol?: [number, number][];
+  /** ボス。銃弾が効かず、崩してフィニッシュするしかない */
+  boss?: BossKind;
+  /** 尋問できる相手。殺さずに情報を取る */
+  interrogate?: string;
+  /** スクリプトから参照するための名前 */
+  tag?: string;
+  /** この敵だけ見た目を差し替える */
+  outfit?: EnemyOutfit;
 }
+
+export type BossKind = 'perkins' | 'iosef' | 'viggo';
+
+/** 場所ごとの敵の装い。種別の見分けは被り物で行うので、色だけ変える */
+export type EnemyOutfit = 'suit' | 'bare' | 'coat' | 'thug';
 
 export interface LevelPickup {
   x: number;
@@ -32,6 +62,10 @@ export interface LevelDoor {
   /** 'h' = 横向き, 'v' = 縦向き */
   dir: 'h' | 'v';
   len: number;
+  /** スクリプトから開けるための名前 */
+  tag?: string;
+  /** true なら蹴っても開かない。スクリプトでのみ開く */
+  locked?: boolean;
 }
 
 export type FurnitureKind =
@@ -44,7 +78,18 @@ export type FurnitureKind =
   | 'tv'
   | 'desk'
   | 'bar'
-  | 'pedestal';
+  | 'pedestal'
+  // ---- 物語のために追加した分 ----
+  | 'bath'
+  | 'pew'
+  | 'altar'
+  | 'car'
+  | 'piano'
+  | 'safe'
+  | 'locker'
+  | 'gurney'
+  | 'shelf'
+  | 'fireplace';
 
 export interface LevelFurniture {
   r: RectTuple;
@@ -65,7 +110,12 @@ export type FloorStyle =
   | 'wood'
   | 'marble'
   | 'concrete'
-  | 'carpet';
+  | 'carpet'
+  // ---- 物語のために追加した分 ----
+  | 'stone'
+  | 'grate'
+  | 'water'
+  | 'rug';
 
 export interface LevelRoom {
   r: RectTuple;
@@ -85,17 +135,64 @@ export interface LevelLight {
   flicker?: number;
 }
 
+/** 拾える金貨。裏社会の通貨で、ロビーで使う */
+export interface LevelCoin {
+  x: number;
+  y: number;
+  /** 枚数。省略時は 1 */
+  n?: number;
+}
+
+/** 会話や解説のために置く、動かない相手 */
+export interface LevelActor {
+  x: number;
+  y: number;
+  angle: number;
+  /** 顔グラと会話の参照名 */
+  who: string;
+  /** 近づいて話せるか。false なら見ているだけ */
+  talk?: boolean;
+  /** スクリプトから参照するための名前 */
+  tag?: string;
+}
+
+/** その場面でのプレイヤーの状態 */
+export interface LevelPlayerState {
+  /** 負傷。移動が遅くなり、画面が脈打つ */
+  wounded?: boolean;
+  /** スーツを持っていない（ガードできない） */
+  noSuit?: boolean;
+  /** 見た目 */
+  outfit?: 'casual' | 'suit' | 'bloody';
+}
+
+/** その場面に掛かる特別なルール */
+export interface LevelRules {
+  /**
+   * コンチネンタルの掟。館内で発砲・殺害すると失敗する。
+   * スクリプトの unlockRule で解除できる。
+   */
+  noKilling?: boolean;
+  /** 失敗時に出す文言 */
+  noKillingText?: string;
+  /** 音楽が大きく、銃声が届く距離が縮む（ダンスフロア） */
+  soundMul?: number;
+}
+
 export interface LevelData {
   id: string;
   name: string;
   theme: ThemeId;
+  /** 省略時は 'combat' */
+  kind?: SceneKind;
   w: number;
   h: number;
   start: { x: number; y: number; angle: number };
   /**
-   * 初期武器。必須で、必ず銃を指定する。
+   * 初期武器。戦闘の場面では必ず銃を指定する。
    * 素手はもちろん近接武器でも始めない。
    * 開始直後から撃てる状態にしておくため（tests/reachability.test.ts で強制）。
+   * 非戦闘の場面と、武器を奪われた場面だけ 'fists' を許す。
    */
   startWeapon: string;
   /** 全滅後にここへ到達するとクリア。省略時は全滅で即クリア */
@@ -109,11 +206,29 @@ export interface LevelData {
   enemies: LevelEnemy[];
   pickups: LevelPickup[];
   lights: LevelLight[];
+  coins?: LevelCoin[];
+  actors?: LevelActor[];
+  rules?: LevelRules;
+  playerState?: LevelPlayerState;
+  /** 場面に入った直後に流す会話の id */
+  introDialogue?: string;
+  /** クリア直後に流す会話の id */
+  outroDialogue?: string;
+  /** 幕間のテキストカード（この場面の前に出す） */
+  card?: string[];
+  script?: SceneScript;
 }
 
 // ---------------------------------------------------------------- テーマ
 
-export type ThemeId = 'nightclub' | 'underground' | 'museum';
+export type ThemeId =
+  | 'house'
+  | 'continental'
+  | 'bathhouse'
+  | 'club'
+  | 'church'
+  | 'docks'
+  | 'clinic';
 
 export interface Theme {
   id: ThemeId;
@@ -155,44 +270,49 @@ export interface Theme {
   blood: string;
   /** BGM の基準周波数と雰囲気 */
   musicRoot: number;
-  musicMood: 'drive' | 'dread' | 'cold';
+  musicMood: 'drive' | 'dread' | 'cold' | 'quiet';
+  /** 雨を降らせる */
+  rain?: number;
+  /** 湯気・埃を漂わせる */
+  haze?: string;
 }
 
 /**
- * 配色は John Wick の世界に寄せてある。
- *   RED CIRCLE  … 青と紫のクラブ照明、黒
+ * 配色は映画の場所そのものに寄せてある。
+ *   HOUSE       … 夜の青い月光と、室内の暖かい電球
  *   CONTINENTAL … バーガンディの絨毯と金、暗い木
- *   MUSEUM      … 白い大理石、ガラスの青、金
- *
- * 明度は全体的に高い。暗さで雰囲気を作らず、
- * 色そのもので場所を伝えるため（部屋ごとの床がその主役）。
+ *   BATHHOUSE   … 赤と青のタイル、湯気
+ *   CLUB        … 紫と赤の明滅、黒
+ *   CHURCH      … ステンドグラスの赤青金、冷たい石
+ *   DOCKS       … 黒と灰、雨、遠い街灯のオレンジ
+ *   CLINIC      … 白と緑の蛍光灯。ここだけ影を落とさない
  */
 export const THEMES: Record<ThemeId, Theme> = {
-  nightclub: {
-    id: 'nightclub',
-    name: 'RED CIRCLE',
-    floor: '#2b3a6e',
-    floorAlt: '#222d5a',
-    void: '#0b0a14',
-    wall: '#e6dcc0',
+  house: {
+    id: 'house',
+    name: 'HOUSE',
+    floor: '#4a3a2c',
+    floorAlt: '#3a2d22',
+    void: '#080b14',
+    wall: '#ddd2b8',
     wallEdge: '#3a2f24',
-    neon: 0.38,
-    // 暗部は青へ転ばす。赤いネオンとの対比が画の芯になる
-    shadow: '#4e6ec0',
-    shadowStrength: 0.84,
-    gradeCool: '#a8c0e0',
-    gradeCoolAmount: 0.14,
-    gradeWarm: '#ff6a2a',
-    gradeWarmAmount: 0.08,
-    vignette: 0.6,
-    accent: '#ff1f4a',
-    accent2: '#1fa8ff',
+    neon: 0.3,
+    // 窓から入る月光で暗部が青く転ぶ
+    shadow: '#5c78c4',
+    shadowStrength: 0.8,
+    gradeCool: '#a4bcdc',
+    gradeCoolAmount: 0.16,
+    gradeWarm: '#ffa050',
+    gradeWarmAmount: 0.1,
+    vignette: 0.62,
+    accent: '#ffb24a',
+    accent2: '#6ea8ff',
     blood: '#e8102e',
-    musicRoot: 55,
-    musicMood: 'drive',
+    musicRoot: 44,
+    musicMood: 'quiet',
   },
-  underground: {
-    id: 'underground',
+  continental: {
+    id: 'continental',
     name: 'CONTINENTAL',
     floor: '#7a1f2c',
     floorAlt: '#5c1521',
@@ -214,34 +334,123 @@ export const THEMES: Record<ThemeId, Theme> = {
     musicRoot: 41,
     musicMood: 'dread',
   },
-  museum: {
-    id: 'museum',
-    name: 'MUSEUM',
-    floor: '#d8dae4',
-    floorAlt: '#bfc3d2',
-    void: '#0d1018',
-    // 白い大理石の上でも壁だと分かるよう、床よりクリーム寄りにする
-    wall: '#e8dfc4',
-    wallEdge: '#4a4433',
-    neon: 0.32,
-    // 暗部は冷たい青。白い大理石が青く沈む
-    shadow: '#5878b0',
-    shadowStrength: 0.76,
-    gradeCool: '#aec2de',
-    gradeCoolAmount: 0.12,
-    gradeWarm: '#ffb04a',
-    gradeWarmAmount: 0.09,
-    vignette: 0.56,
-    accent: '#ffc84a',
-    accent2: '#5aa8ff',
+  bathhouse: {
+    id: 'bathhouse',
+    name: 'BATH HOUSE',
+    floor: '#1f5a6e',
+    floorAlt: '#174655',
+    void: '#050d12',
+    wall: '#d8e6ea',
+    wallEdge: '#26414a',
+    neon: 0.42,
+    shadow: '#4a86b8',
+    shadowStrength: 0.8,
+    gradeCool: '#9cc4dc',
+    gradeCoolAmount: 0.14,
+    gradeWarm: '#ff5a4a',
+    gradeWarmAmount: 0.1,
+    vignette: 0.58,
+    accent: '#ff2a4a',
+    accent2: '#3ad0ff',
     blood: '#e8102e',
     musicRoot: 49,
+    musicMood: 'drive',
+    haze: '#cfe8f0',
+  },
+  club: {
+    id: 'club',
+    name: 'RED CIRCLE',
+    floor: '#2b1f52',
+    floorAlt: '#211741',
+    void: '#07050e',
+    wall: '#e0d4f0',
+    wallEdge: '#2e2440',
+    neon: 0.48,
+    shadow: '#7a52c8',
+    shadowStrength: 0.86,
+    gradeCool: '#b0a0e0',
+    gradeCoolAmount: 0.12,
+    gradeWarm: '#ff3a5a',
+    gradeWarmAmount: 0.12,
+    vignette: 0.64,
+    accent: '#ff1f4a',
+    accent2: '#9a4aff',
+    blood: '#e8102e',
+    musicRoot: 55,
+    musicMood: 'drive',
+  },
+  church: {
+    id: 'church',
+    name: 'CHURCH',
+    floor: '#5a5548',
+    floorAlt: '#464236',
+    void: '#0a0a10',
+    wall: '#e4ddc6',
+    wallEdge: '#3e382a',
+    neon: 0.4,
+    shadow: '#6a6ea8',
+    shadowStrength: 0.84,
+    gradeCool: '#a8aed0',
+    gradeCoolAmount: 0.13,
+    gradeWarm: '#ffc060',
+    gradeWarmAmount: 0.11,
+    vignette: 0.66,
+    accent: '#ffc84a',
+    accent2: '#4a86ff',
+    blood: '#e8102e',
+    musicRoot: 39,
+    musicMood: 'dread',
+  },
+  docks: {
+    id: 'docks',
+    name: 'DOCKS',
+    floor: '#2e3440',
+    floorAlt: '#242932',
+    void: '#04060a',
+    wall: '#c8cdd8',
+    wallEdge: '#20242c',
+    neon: 0.28,
+    shadow: '#4a6288',
+    shadowStrength: 0.88,
+    gradeCool: '#93a8c4',
+    gradeCoolAmount: 0.2,
+    gradeWarm: '#ff8a3a',
+    gradeWarmAmount: 0.07,
+    vignette: 0.72,
+    accent: '#ff8a2a',
+    accent2: '#5a9ad0',
+    blood: '#e8102e',
+    musicRoot: 37,
     musicMood: 'cold',
+    rain: 1,
+  },
+  clinic: {
+    id: 'clinic',
+    name: 'ANIMAL CLINIC',
+    floor: '#cfd8d2',
+    floorAlt: '#b6c2ba',
+    void: '#101814',
+    wall: '#eef2ec',
+    wallEdge: '#5a6660',
+    neon: 0.18,
+    // ここだけ影をほぼ切る。終わったことを画で示す
+    shadow: '#cdd8dc',
+    shadowStrength: 0.2,
+    gradeCool: '#dce8e2',
+    gradeCoolAmount: 0.04,
+    gradeWarm: '#fff0d0',
+    gradeWarmAmount: 0.06,
+    vignette: 0.16,
+    accent: '#3aa87a',
+    accent2: '#7ac0e0',
+    blood: '#e8102e',
+    musicRoot: 52,
+    musicMood: 'quiet',
   },
 };
 
 export function getTheme(id: ThemeId): Theme {
-  return THEMES[id] ?? THEMES.nightclub;
+  return THEMES[id] ?? THEMES.house;
 }
 
 /** 空のレベル（エディタの新規作成用） */
@@ -249,12 +458,13 @@ export function emptyLevel(id = 'untitled'): LevelData {
   return {
     id,
     name: 'UNTITLED',
-    theme: 'nightclub',
+    theme: 'continental',
+    kind: 'combat',
     w: 1400,
     h: 900,
     start: { x: 100, y: 450, angle: 0 },
     startWeapon: 'pistol',
-    rooms: [{ r: [20, 20, 1360, 860], style: 'stripesH', a: '#2b3a6e', b: '#222d5a' }],
+    rooms: [{ r: [20, 20, 1360, 860], style: 'stripesH', a: '#7a1f2c', b: '#5c1521' }],
     walls: [
       [0, 0, 1400, 20],
       [0, 880, 1400, 20],
@@ -266,6 +476,6 @@ export function emptyLevel(id = 'untitled'): LevelData {
     doors: [],
     enemies: [],
     pickups: [],
-    lights: [{ x: 700, y: 450, r: 500, color: '#ff2e88', intensity: 0.8 }],
+    lights: [{ x: 700, y: 450, r: 500, color: '#ffbe3a', intensity: 0.8 }],
   };
 }

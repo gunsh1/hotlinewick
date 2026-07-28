@@ -2,7 +2,14 @@
 
 import { deg } from '../core/math';
 import { shade } from '../render/pixel';
-import { createEnemy, createPickup, createPlayer, makeWeapon } from '../entities/factory';
+import {
+  createActor,
+  createCoin,
+  createEnemy,
+  createPickup,
+  createPlayer,
+  makeWeapon,
+} from '../entities/factory';
 import type { World } from '../world/world';
 import type { LevelData } from './schema';
 
@@ -10,6 +17,12 @@ export function loadLevel(world: World, data: LevelData, seed = 12345): void {
   world.reset();
   world.rng.reseed(seed);
   world.bounds = { x: 0, y: 0, w: data.w, h: data.h };
+  world.kind = data.kind ?? 'combat';
+
+  // ---- 場面に掛かるルール ----
+  world.noKilling = data.rules?.noKilling ?? false;
+  world.ruleText = data.rules?.noKillingText ?? '';
+  world.soundMul = data.rules?.soundMul ?? 1;
 
   for (const rm of data.rooms ?? []) {
     world.rooms.push({
@@ -50,6 +63,8 @@ export function loadLevel(world: World, data: LevelData, seed = 12345): void {
       swing: 0,
       swingDir: 1,
       alive: true,
+      tag: d.tag ?? '',
+      locked: d.locked ?? false,
     });
   }
   for (const l of data.lights) {
@@ -65,15 +80,37 @@ export function loadLevel(world: World, data: LevelData, seed = 12345): void {
 
   world.player = createPlayer(world, data.start.x, data.start.y, data.startWeapon);
   world.player.angle = deg(data.start.angle);
+  const ps = data.playerState;
+  if (ps) {
+    world.player.wounded = ps.wounded ?? false;
+    world.player.noSuit = ps.noSuit ?? false;
+    world.player.outfit = ps.outfit ?? 'suit';
+    // スーツを持っていない場面では、耐久のゲージ自体を空にしておく。
+    // 「あるのに使えない」より「無い」の方が画面を見た瞬間に伝わる
+    if (world.player.noSuit) world.player.suitIntegrity = 0;
+  }
 
   for (const e of data.enemies) {
     const patrol = (e.patrol ?? []).map(([x, y]) => ({ x, y }));
-    world.enemies.push(createEnemy(world, e.x, e.y, e.type, deg(e.angle), e.weapon, patrol));
+    const en = createEnemy(world, e.x, e.y, e.type, deg(e.angle), e.weapon, patrol);
+    en.boss = e.boss ?? null;
+    en.interrogate = e.interrogate ?? null;
+    en.tag = e.tag ?? '';
+    en.outfit = e.outfit ?? 'suit';
+    world.enemies.push(en);
   }
 
   for (const pk of data.pickups) {
     const p = createPickup(world, pk.x, pk.y, makeWeapon(pk.weapon), 0, 0);
     p.settleTimer = 0;
+  }
+
+  for (const c of data.coins ?? []) {
+    createCoin(world, c.x, c.y, c.n ?? 1);
+  }
+
+  for (const a of data.actors ?? []) {
+    createActor(world, a.x, a.y, a.who, deg(a.angle), a.talk ?? false, a.tag ?? '', a.who === 'daisy');
   }
 
   world.exit = data.exit ? { x: data.exit.x, y: data.exit.y, r: data.exit.r } : null;
@@ -105,6 +142,8 @@ export function serializeLevel(world: World, base: LevelData): LevelData {
       y: d.y,
       dir: Math.abs(Math.cos(d.angle)) > 0.5 ? ('h' as const) : ('v' as const),
       len: d.length,
+      tag: d.tag || undefined,
+      locked: d.locked || undefined,
     })),
     enemies: world.enemies.map((e) => ({
       x: Math.round(e.x),
@@ -115,12 +154,17 @@ export function serializeLevel(world: World, base: LevelData): LevelData {
       patrol: e.patrol.length
         ? (e.patrol.map((p) => [Math.round(p.x), Math.round(p.y)]) as [number, number][])
         : undefined,
+      boss: e.boss ?? undefined,
+      interrogate: e.interrogate ?? undefined,
+      tag: e.tag || undefined,
+      outfit: e.outfit,
     })),
     pickups: world.pickups.map((p) => ({
       x: Math.round(p.x),
       y: Math.round(p.y),
       weapon: p.weapon.id,
     })),
+    coins: world.coins.map((c) => ({ x: Math.round(c.x), y: Math.round(c.y), n: c.n })),
     lights: world.lights.map((l) => ({
       x: Math.round(l.x),
       y: Math.round(l.y),

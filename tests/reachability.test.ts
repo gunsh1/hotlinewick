@@ -9,6 +9,9 @@
  * 部屋・敵・武器・脱出地点がすべてその中にあることを確かめる。
  * ガラスは撃たないと割れないので、ここでは通行不可として扱う
  * （ガラスしか出入口が無い部屋は「開口部がある」とは言えない）。
+ * 施錠された扉は通行可として扱う。スクリプトが必ず開けるため。
+ *
+ * cutscene は操作を受け付けないので、この検査からは外す。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -23,7 +26,7 @@ import type { LevelData } from '../src/levels/schema';
 function allLevels(): { mission: string; data: LevelData }[] {
   const out: { mission: string; data: LevelData }[] = [];
   for (const m of CAMPAIGN) for (const a of m.areas) out.push({ mission: m.name, data: a });
-  return out;
+  return out.filter((e) => (e.data.kind ?? 'combat') !== 'cutscene');
 }
 
 /** 離散化の端で 1〜数セルの隙間が残ることはあるので、その分だけ許容する */
@@ -69,6 +72,19 @@ describe('全ステージの到達可能性', () => {
         }
       });
 
+      it('すべての金貨へ到達できる', () => {
+        for (const c of w.coins) {
+          expect(reach.isReached(c.x, c.y), `金貨 (${c.x},${c.y}) へ到達できない`).toBe(true);
+        }
+      });
+
+      it('話しかける相手へ到達できる', () => {
+        for (const a of w.actors) {
+          if (!a.talk) continue;
+          expect(reach.isReached(a.x, a.y), `${a.who} (${a.x},${a.y}) へ到達できない`).toBe(true);
+        }
+      });
+
       it('脱出地点へ到達できる', () => {
         expect(w.exit).not.toBeNull();
         if (w.exit) {
@@ -85,21 +101,45 @@ describe('全ステージの到達可能性', () => {
   }
 });
 
+/**
+ * 初期武器。
+ *
+ * 「必ず銃を持って始まる」は戦闘の場面にだけ課す。
+ * 歩くだけの場面と、武器を奪われた場面は例外で、
+ * どちらもレベル側で意図を明示している（kind と playerState）。
+ */
 describe('初期武器', () => {
   for (const { mission, data } of allLevels()) {
-    it(`${mission} / ${data.name} は銃を持って始まる`, () => {
-      expect(data.startWeapon, '初期武器が指定されていない').toBeTruthy();
-      const def = getWeapon(data.startWeapon);
-      // 素手はもちろん、近接武器で始まるエリアも作らない
-      expect(isGun(def), `${data.startWeapon} は銃ではない`).toBe(true);
-      expect(def.magSize, `${data.startWeapon} は弾を持たない`).toBeGreaterThan(0);
-    });
+    const kind = data.kind ?? 'combat';
+    const stripped = data.playerState?.noSuit === true;
 
-    it(`${mission} / ${data.name} は弾を装填した状態で始まる`, () => {
-      const w = new World();
-      setDifficulty('hotline');
-      loadLevel(w, data);
-      expect(w.player.weapon.ammo, '初期武器の弾が空になっている').toBeGreaterThan(0);
-    });
+    if (kind === 'combat' && !stripped) {
+      it(`${mission} / ${data.name} は銃を持って始まる`, () => {
+        expect(data.startWeapon, '初期武器が指定されていない').toBeTruthy();
+        const def = getWeapon(data.startWeapon);
+        expect(isGun(def), `${data.startWeapon} は銃ではない`).toBe(true);
+        expect(def.magSize, `${data.startWeapon} は弾を持たない`).toBeGreaterThan(0);
+      });
+
+      it(`${mission} / ${data.name} は弾を装填した状態で始まる`, () => {
+        const w = new World();
+        setDifficulty('hotline');
+        loadLevel(w, data);
+        expect(w.player.weapon.ammo, '初期武器の弾が空になっている').toBeGreaterThan(0);
+      });
+    }
+
+    if (stripped) {
+      it(`${mission} / ${data.name} は素手から始まり、拾える武器が用意されている`, () => {
+        const w = new World();
+        setDifficulty('hotline');
+        loadLevel(w, data);
+        // 落ちている武器か、武器を持った敵が必ずいる。
+        // どちらも無いと素手で詰む
+        const hasPickup = w.pickups.length > 0;
+        const armedEnemy = w.enemies.some((e) => getWeapon(e.weapon.id).category !== 'fists');
+        expect(hasPickup || armedEnemy, '素手のまま何も奪えない').toBe(true);
+      });
+    }
   }
 });

@@ -3,7 +3,9 @@
 import { T } from '../config/tuning';
 import { getWeapon } from '../config/weapons';
 import type {
+  Actor,
   Bullet,
+  Coin,
   Corpse,
   Enemy,
   EnemyType,
@@ -57,6 +59,9 @@ export function createPlayer(world: World, x: number, y: number, weaponId = 'fis
     shieldHp: 0,
     deathTimer: 0,
     footstepTimer: 0,
+    wounded: false,
+    noSuit: false,
+    outfit: 'suit',
   };
 }
 
@@ -123,7 +128,50 @@ export function createEnemy(
     armored: type === 'heavy',
     regrabCooldown: 0,
     seesPlayer: false,
+    boss: null,
+    interrogate: null,
+    interrogated: false,
+    tag: '',
+    outfit: 'suit',
   };
+}
+
+export function createActor(
+  world: World,
+  x: number,
+  y: number,
+  who: string,
+  angle = 0,
+  talk = false,
+  tag = '',
+  follow = false,
+): Actor {
+  const a: Actor = {
+    id: world.newId(),
+    x,
+    y,
+    angle,
+    who,
+    talk,
+    tag,
+    alive: true,
+    follow,
+    talked: false,
+    fromX: x,
+    fromY: y,
+    toX: x,
+    toY: y,
+    moveT: 0,
+    moveDur: 0,
+  };
+  world.actors.push(a);
+  return a;
+}
+
+export function createCoin(world: World, x: number, y: number, n = 1): Coin {
+  const c: Coin = { id: world.newId(), x, y, n, alive: true, pickTimer: 0 };
+  world.coins.push(c);
+  return c;
 }
 
 export function createBullet(
@@ -237,7 +285,7 @@ export function createCorpse(
   x: number,
   y: number,
   angle: number,
-  type: EnemyType | 'player',
+  type: Corpse['type'],
 ): Corpse {
   const c: Corpse = { id: world.newId(), x, y, angle, type, age: 0, noticed: false };
   world.corpses.push(c);

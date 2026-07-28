@@ -204,6 +204,87 @@ export const WEAPONS: Record<string, WeaponDef> = {
     visualLength: 22,
   }),
 
+  /**
+   * リボルバー。弾は少ないが 1 発が重い。
+   * 音が大きいので「静かに進む」選択とは両立しない。
+   */
+  revolver: def({
+    id: 'revolver',
+    name: 'REVOLVER',
+    category: 'pistol',
+    magSize: 6,
+    spareMags: 2,
+    fireInterval: 0.34,
+    auto: false,
+    bulletSpeed: 1120,
+    spreadDeg: 0.8,
+    reloadTime: 1.1,
+    soundRadius: 540,
+    suitDamage: 44,
+    recoil: 6.5,
+    color: '#c8ccd8',
+    visualLength: 15,
+  }),
+
+  /**
+   * ソードオフ。至近距離だけの武器。
+   * 2 発撃ったら投げるしかないので、部屋ひとつぶんの道具になる。
+   */
+  sawnoff: def({
+    id: 'sawnoff',
+    name: 'SAWN-OFF',
+    category: 'shotgun',
+    magSize: 2,
+    spareMags: 1,
+    fireInterval: 0.34,
+    auto: false,
+    bulletSpeed: 640,
+    pellets: 9,
+    spreadDeg: 19,
+    reloadTime: 1.15,
+    soundRadius: 520,
+    suitDamage: 100,
+    recoil: 11,
+    color: '#7a5230',
+    visualLength: 15,
+  }),
+
+  /**
+   * カービン。ライフルより扱いやすい中間。
+   * スーツを貫通しないので、ライフルとは別の脅威になる。
+   */
+  carbine: def({
+    id: 'carbine',
+    name: 'CARBINE',
+    category: 'rifle',
+    magSize: 24,
+    spareMags: 1,
+    fireInterval: 0.095,
+    auto: true,
+    bulletSpeed: 1180,
+    spreadDeg: 3.4,
+    reloadTime: 0.84,
+    soundRadius: 500,
+    suitDamage: 30,
+    recoil: 3.6,
+    color: '#5f6a72',
+    visualLength: 21,
+  }),
+
+  /** 斧。教会で拾える。刃物なので投げると即死 */
+  axe: def({
+    id: 'axe',
+    name: 'AXE',
+    category: 'melee',
+    meleeRange: 40,
+    meleeArcDeg: 88,
+    blade: true,
+    soundRadius: 95,
+    soundKind: 'melee',
+    color: '#8a8f9c',
+    visualLength: 20,
+  }),
+
   rifle: def({
     id: 'rifle',
     name: 'RIFLE',
@@ -241,9 +322,13 @@ export function isMelee(w: WeaponDef): boolean {
 export const PICKABLE_WEAPON_IDS = [
   'pistol',
   'silenced',
+  'revolver',
   'smg',
   'shotgun',
+  'sawnoff',
+  'carbine',
   'rifle',
   'knife',
   'bat',
+  'axe',
 ] as const;

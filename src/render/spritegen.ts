@@ -11,8 +11,9 @@
  */
 
 import { getWeapon } from '../config/weapons';
-import type { EnemyType } from '../world/types';
-import { PixelBuf, shade } from './pixel';
+import type { EnemyOutfit } from '../levels/schema';
+import type { EnemyType, PlayerOutfit } from '../world/types';
+import { mix, PixelBuf, shade } from './pixel';
 
 export const DIRS = 16;
 export const SPRITE = 44;
@@ -44,11 +45,19 @@ interface Pal {
   armor?: string;
 }
 
-export type CharKind = 'player' | EnemyType;
+export type CharKind = 'player' | EnemyType | 'dog' | 'civilian';
 
+/**
+ * 敵は全員ヴィゴの部下、つまり黒スーツのマフィアにする。
+ * そのぶん色での識別ができなくなるので、種別の見分けは
+ * 完全に被り物のシルエットに任せる（drawBody の headgear を参照）。
+ *
+ * 色は「黒スーツの中でわずかに違う色味」に留めてある。
+ * 全部同じ黒にすると、重なった時に何体いるのか読めなくなる。
+ */
 const PALETTES: Record<CharKind, Pal> = {
-  // プレイヤーは黒スーツだが、暗い床に埋もれては困る。
-  // 肩と襟だけ明度を上げて、シルエットの上端が必ず読めるようにする
+  // ジョンも黒スーツ。ただし暗い床に埋もれては困るので、
+  // 肩と襟だけ明度を上げてシルエットの上端が必ず読めるようにする
   player: {
     coat: '#2f2c52',
     coatDark: '#16152e',
@@ -58,54 +67,120 @@ const PALETTES: Record<CharKind, Pal> = {
     hair: '#1d1512',
   },
   pistol: {
-    coat: '#6c7186',
-    coatDark: '#454a5c',
-    coatLight: '#9aa0b8',
+    coat: '#33323e',
+    coatDark: '#1c1b24',
+    coatLight: '#565566',
     shirt: '#c3c9da',
     skin: '#c98d6a',
     hair: '#2a2118',
   },
   melee: {
-    coat: '#b0453a',
-    coatDark: '#71271f',
-    coatLight: '#e07a63',
-    shirt: '#f0cfc2',
+    coat: '#3d2f34',
+    coatDark: '#231a1e',
+    coatLight: '#654d55',
+    shirt: '#e0c2b8',
     skin: '#c98d6a',
     hair: '#241612',
   },
   shotgun: {
-    coat: '#9a6a38',
-    coatDark: '#63431f',
-    coatLight: '#d09a58',
-    shirt: '#e6d0ac',
+    coat: '#3a3630',
+    coatDark: '#211f1a',
+    coatLight: '#5f594c',
+    shirt: '#ded2b8',
     skin: '#c98d6a',
     hair: '#2c1f10',
   },
   smg: {
-    coat: '#46689e',
-    coatDark: '#2b4269',
-    coatLight: '#6f96cf',
-    shirt: '#c2d6f0',
+    coat: '#2e3340',
+    coatDark: '#1a1d26',
+    coatLight: '#4d5568',
+    shirt: '#c2d0e4',
     skin: '#c98d6a',
     hair: '#1a1c2a',
   },
   heavy: {
-    coat: '#4a4a55',
-    coatDark: '#2c2c34',
-    coatLight: '#6e6e7d',
+    coat: '#33343c',
+    coatDark: '#1d1e24',
+    coatLight: '#54565f',
     shirt: '#9aa0b0',
     skin: '#bf8560',
     hair: '#181818',
     armor: '#a2a8ba',
   },
   rifle: {
-    coat: '#55764a',
-    coatDark: '#35492c',
-    coatLight: '#7ea36c',
-    shirt: '#cfe0bf',
+    coat: '#2f342e',
+    coatDark: '#1a1e19',
+    coatLight: '#4f574c',
+    shirt: '#ccd6c2',
     skin: '#c98d6a',
     hair: '#20241a',
   },
+  dog: {
+    coat: '#c08a4a',
+    coatDark: '#8a5c2c',
+    coatLight: '#e0b070',
+    shirt: '#f0e4d0',
+    skin: '#f0e4d0',
+    hair: '#6a3c1c',
+  },
+  civilian: {
+    coat: '#5a5464',
+    coatDark: '#37333f',
+    coatLight: '#847c92',
+    shirt: '#e0dce8',
+    skin: '#cf9a74',
+    hair: '#3a2c22',
+  },
+};
+
+/**
+ * ジョンの衣装。物語の進行で差し替える。
+ *   casual … 冒頭の自宅。まだ殺し屋ではない
+ *   suit   … 黒のスリーピース
+ *   bloody … 終盤。返り血と自分の血で汚れている
+ */
+const PLAYER_OUTFITS: Record<PlayerOutfit, Partial<Pal>> = {
+  casual: {
+    coat: '#4a5566',
+    coatDark: '#2b3340',
+    coatLight: '#6f7f96',
+    shirt: '#d8dce4',
+  },
+  suit: {},
+  bloody: {
+    coat: '#2a2036',
+    coatDark: '#150f1c',
+    coatLight: '#4a3a52',
+    shirt: '#c08078',
+  },
+};
+
+/** 場所ごとの敵の装い。種別の見分けは被り物なので、色だけ差し替える */
+const ENEMY_OUTFITS: Record<EnemyOutfit, (p: Pal) => Pal> = {
+  suit: (p) => p,
+  // 浴場。上半身裸なので肌色の面積が増える
+  bare: (p) => ({
+    ...p,
+    coat: p.skin,
+    coatDark: shade(p.skin, 0.7),
+    coatLight: shade(p.skin, 1.12),
+    shirt: shade(p.skin, 1.2),
+  }),
+  // 教会。厚いコート
+  coat: (p) => ({
+    ...p,
+    coat: mix(p.coat, '#4a4030', 0.55),
+    coatDark: mix(p.coatDark, '#241e16', 0.55),
+    coatLight: mix(p.coatLight, '#6e6248', 0.55),
+  }),
+  // 冒頭の若者たち。マフィアではない
+  thug: (p) => ({
+    ...p,
+    coat: mix(p.coat, '#4a3a5a', 0.7),
+    coatDark: mix(p.coatDark, '#281e33', 0.7),
+    coatLight: mix(p.coatLight, '#7a5f92', 0.7),
+    shirt: '#d8d0e0',
+  }),
 };
 
 // ---------------------------------------------------------------- 補助
@@ -194,6 +269,34 @@ function weaponParts(id: string): WeaponPart[] {
         { a0: 6, a1: 12, off: 0, wid: 1.8, color: WOOD },
         { a0: 12, a1: 18, off: 0, wid: 2.4, color: '#a06e3f' },
       ];
+    case 'revolver':
+      // 太い銃身とシリンダー。拳銃との差が形で読めるように
+      return [
+        { a0: 0, a1: 11, off: 0, wid: 2, color: '#b0b6c4' },
+        { a0: 2, a1: 6, off: 0, wid: 3, color: STEEL_D },
+        { a0: 0, a1: 3, off: 2.5, wid: 1.5, color: '#3a2a1e' },
+      ];
+    case 'sawnoff':
+      // 切り詰めた二連。短くて太い
+      return [
+        { a0: -4, a1: 0, off: 0.5, wid: 2, color: WOOD_D },
+        { a0: 0, a1: 9, off: -1.4, wid: 1.4, color: STEEL_D },
+        { a0: 0, a1: 9, off: 1.4, wid: 1.4, color: STEEL_D },
+      ];
+    case 'carbine':
+      return [
+        { a0: -5, a1: 0, off: 0.5, wid: 1.8, color: '#3a3d48' },
+        { a0: 0, a1: 10, off: 0, wid: 2, color: '#5f6a72' },
+        { a0: 10, a1: 17, off: 0, wid: 1, color: STEEL_D },
+        { a0: 2, a1: 6, off: 2.5, wid: 1.5, color: DARKMETAL },
+      ];
+    case 'axe':
+      // 柄と、先端に横へ張り出した刃
+      return [
+        { a0: -2, a1: 10, off: 0, wid: 1.2, color: '#6a4a28' },
+        { a0: 10, a1: 14, off: 0, wid: 4, color: '#9aa2b0' },
+        { a0: 12, a1: 15, off: 0, wid: 4.5, color: '#d8e0ee' },
+      ];
     default:
       return [];
   }
@@ -262,8 +365,108 @@ export function pickupSprite(id: string, dir: number): HTMLCanvasElement {
 
 export type CharVariant = 'idle' | 'guard' | 'down' | 'corpse';
 
-function drawBody(buf: PixelBuf, kind: CharKind, variant: CharVariant, a: number): void {
-  const p = PALETTES[kind];
+/**
+ * 会話に立つ人物の色。上から見ると顔が見えないので、
+ * 誰が誰かは服の色と髪の色でしか伝わらない。
+ * 顔グラの背景色（portrait.ts）と揃えてある。
+ */
+const ACTOR_TINT: Record<string, Partial<Pal>> = {
+  winston: { coat: '#2e2a3a', coatDark: '#1a1824', coatLight: '#5a5470', shirt: '#f0ecdc', hair: '#c8c4bc' },
+  marcus: { coat: '#333a40', coatDark: '#1e2226', coatLight: '#5a656e', shirt: '#b8bcc0', hair: '#d8d4cc' },
+  charon: { coat: '#22222e', coatDark: '#121218', coatLight: '#44445a', shirt: '#eef0f4', hair: '#161210' },
+  aurelio: { coat: '#3a3a42', coatDark: '#222228', coatLight: '#62626e', shirt: '#d0c8b8', hair: '#241a14' },
+  helen: { coat: '#c8b090', coatDark: '#8a7660', coatLight: '#e4d4b8', shirt: '#f4ece0', hair: '#b08a52' },
+  iosef: { coat: '#2a2438', coatDark: '#181422', coatLight: '#4c4266', shirt: '#d8d4e0', hair: '#c8a860' },
+  viggo: { coat: '#2a2028', coatDark: '#171218', coatLight: '#4a3c46', shirt: '#e0d8d0', hair: '#8a8078' },
+};
+
+/** kind と装いから実際に使うパレットを決める */
+function paletteFor(kind: CharKind, outfit: string): Pal {
+  const base = PALETTES[kind];
+  if (kind === 'player') {
+    const key: PlayerOutfit = outfit in PLAYER_OUTFITS ? (outfit as PlayerOutfit) : 'suit';
+    return { ...base, ...PLAYER_OUTFITS[key] };
+  }
+  if (kind === 'civilian') {
+    return { ...base, ...(ACTOR_TINT[outfit] ?? {}) };
+  }
+  const f = ENEMY_OUTFITS[outfit as EnemyOutfit];
+  return f ? f(base) : base;
+}
+
+/**
+ * 犬。人間と同じ 16 方向で焼く。
+ * 真上から見た時、人間との差は「小さい」「胴が長い」「耳が横に出る」で出す。
+ */
+function drawDogBody(buf: PixelBuf, variant: CharVariant, a: number): void {
+  const p = PALETTES.dog;
+  const fx = Math.cos(a);
+  const fy = Math.sin(a);
+  const rx = -fy;
+  const ry = fx;
+  const at = (fwd: number, side: number): [number, number] => [
+    C + fx * fwd + rx * side,
+    C + fy * fwd + ry * side,
+  ];
+
+  if (variant === 'down' || variant === 'corpse') {
+    const [bx, by] = at(0, 0);
+    buf.ellipse(bx, by, 8, 4, a, p.coatDark);
+    const [hx, hy] = at(7, 2);
+    buf.circle(hx, hy, 3, p.coat);
+  } else {
+    // 胴
+    const [bx, by] = at(-1, 0);
+    buf.ellipse(bx, by, 7, 4.2, a, p.coat);
+    // 背中の白
+    const [wx, wy] = at(-1, 0);
+    buf.ellipse(wx, wy, 5, 2, a, p.shirt);
+    // 尻尾
+    const [tx, ty] = at(-8.5, 0);
+    buf.oriented(tx, ty, 3, 1, a, p.coatLight);
+    // 頭
+    const [hx, hy] = at(6, 0);
+    buf.circle(hx, hy, 3.6, p.coatLight);
+    // 垂れ耳
+    const [e1x, e1y] = at(5.5, 3.4);
+    const [e2x, e2y] = at(5.5, -3.4);
+    buf.ellipse(e1x, e1y, 2.6, 1.6, a, p.hair);
+    buf.ellipse(e2x, e2y, 2.6, 1.6, a, p.hair);
+    // 鼻づら
+    const [nx, ny] = at(9.5, 0);
+    buf.circle(nx, ny, 1.6, p.shirt);
+    buf.circle(nx + fx, ny + fy, 0.9, '#241a16');
+    // 脚
+    for (const [f, s] of [
+      [3, 3],
+      [3, -3],
+      [-4, 3],
+      [-4, -3],
+    ] as const) {
+      const [lx, ly] = at(f, s);
+      buf.circle(lx, ly, 1.4, p.coatDark);
+    }
+  }
+
+  buf.outline(OUTLINE);
+  buf.rimLight(0, -1, 1.3);
+  buf.rimLight(0, 1, 0.78);
+  buf.rimTint(0, -1, WARM_RIM, 0.42);
+  buf.dropShadow(1, 2, 110);
+}
+
+function drawBody(
+  buf: PixelBuf,
+  kind: CharKind,
+  variant: CharVariant,
+  a: number,
+  outfit: string,
+): void {
+  if (kind === 'dog') {
+    drawDogBody(buf, variant, a);
+    return;
+  }
+  const p = paletteFor(kind, outfit);
   const fx = Math.cos(a);
   const fy = Math.sin(a);
   const rx = -fy;
@@ -384,9 +587,16 @@ function drawBody(buf: PixelBuf, kind: CharKind, variant: CharVariant, a: number
         break;
       }
       case 'player': {
-        // 撫でつけた髪。前髪の分け目を 1px 入れる
+        // 長髪。上から見ると後ろへ広がる塊になる。
+        // 敵は全員被り物なので、これだけでジョンだと分かる
+        const [bx2, by2] = at(-3, 0);
+        buf.ellipse(bx2, by2, 3.2, 4.4, a, p.hair);
         const [fx2, fy2] = at(3.4, -1);
         buf.circle(fx2, fy2, 1.1, shade(p.hair, 1.6));
+        break;
+      }
+      case 'civilian': {
+        // 被り物なし。市民は形で敵と区別する
         break;
       }
       default:
@@ -423,16 +633,27 @@ function drawBody(buf: PixelBuf, kind: CharKind, variant: CharVariant, a: number
 
 const charCache = new Map<string, HTMLCanvasElement>();
 
-export function charSprite(kind: CharKind, variant: CharVariant, dir: number): HTMLCanvasElement {
-  const key = `${kind}|${variant}|${dir}`;
+export function charSprite(
+  kind: CharKind,
+  variant: CharVariant,
+  dir: number,
+  outfit = 'suit',
+): HTMLCanvasElement {
+  const key = `${kind}|${variant}|${dir}|${outfit}`;
   const hit = charCache.get(key);
   if (hit) return hit;
 
   const buf = new PixelBuf(SPRITE, SPRITE);
-  drawBody(buf, kind, variant, dirAngle(dir));
+  drawBody(buf, kind, variant, dirAngle(dir), outfit);
   const c = buf.toCanvas();
   charCache.set(key, c);
   return c;
+}
+
+/** 会話用に立っている人物のスプライト。誰であっても市民の体で描く */
+export function actorSprite(who: string, dir: number): HTMLCanvasElement {
+  if (who === 'daisy' || who === 'dog') return charSprite('dog', 'idle', dir);
+  return charSprite('civilian', 'idle', dir, who);
 }
 
 // ---------------------------------------------------------------- 小物
@@ -484,6 +705,37 @@ export function clearSpriteCache(): void {
   pickupCache.clear();
 }
 
+/** 金貨。踏むだけで拾えるので、床の上でよく目立つ必要がある */
+let coinCache: HTMLCanvasElement | null = null;
+export function coinSprite(): HTMLCanvasElement {
+  if (coinCache) return coinCache;
+  const S = 12;
+  const buf = new PixelBuf(S, S);
+  const c = S / 2;
+  buf.circle(c, c, 4.2, '#a87a1e');
+  buf.circle(c, c, 3.4, '#ffd24a');
+  buf.circle(c - 0.8, c - 0.8, 1.6, '#fff0a8');
+  buf.outline('#3a2a08');
+  buf.dropShadow(1, 1, 90);
+  coinCache = buf.toCanvas();
+  return coinCache;
+}
+
+/** 話しかけられる相手の頭上に出す印 */
+let talkCache: HTMLCanvasElement | null = null;
+export function talkSprite(): HTMLCanvasElement {
+  if (talkCache) return talkCache;
+  const S = 12;
+  const buf = new PixelBuf(S, S);
+  buf.rect(1, 1, 10, 7, '#f4f0ff');
+  buf.rect(3, 8, 3, 2, '#f4f0ff');
+  buf.rect(3, 4, 2, 1, '#2a2438');
+  buf.rect(6, 4, 2, 1, '#2a2438');
+  buf.outline('#2a2438');
+  talkCache = buf.toCanvas();
+  return talkCache;
+}
+
 /** 起動時に全部焼いておく。初回描画のカクつきを避ける */
 export function warmupSprites(): void {
   const kinds: CharKind[] = ['player', 'pistol', 'melee', 'shotgun', 'smg', 'heavy', 'rifle'];
@@ -493,7 +745,21 @@ export function warmupSprites(): void {
       charSprite(k, 'down', d);
     }
     charSprite('player', 'guard', d);
-    for (const id of ['fists', 'pistol', 'silenced', 'smg', 'shotgun', 'rifle', 'knife', 'bat']) {
+    charSprite('dog', 'idle', d);
+    charSprite('civilian', 'idle', d);
+    for (const id of [
+      'pistol',
+      'silenced',
+      'revolver',
+      'smg',
+      'shotgun',
+      'sawnoff',
+      'carbine',
+      'rifle',
+      'knife',
+      'bat',
+      'axe',
+    ]) {
       if (getWeapon(id).category === 'fists') continue;
       weaponSprite(id, d);
       pickupSprite(id, d);
@@ -501,4 +767,6 @@ export function warmupSprites(): void {
   }
   exitSprite();
   reticleSprite();
+  coinSprite();
+  talkSprite();
 }

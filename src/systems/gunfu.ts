@@ -16,37 +16,13 @@ import { normAngle } from '../core/math';
 import { createPickup } from '../entities/factory';
 import type { Enemy } from '../world/types';
 import type { World } from '../world/world';
-import { killEnemy, startRecovery } from './damage';
+import { killEnemy, knockdown, stagger, startRecovery } from './damage';
 import { tryFire } from './shooting';
 import { emitSound } from './sound';
 
-/** 敵を怯ませる。既に怯んでいたら転倒させる */
-export function stagger(world: World, e: Enemy, fromAngle: number, knockback: number): void {
-  if (e.stunTimer > 0 || e.knockdownTimer > 0) {
-    knockdown(world, e, fromAngle, knockback * 1.4);
-    return;
-  }
-  e.stunTimer = T.gunfu.strikeStun;
-  e.state = 'stunned';
-  e.stateTime = 0;
-  e.vx += Math.cos(fromAngle) * knockback;
-  e.vy += Math.sin(fromAngle) * knockback;
-  // 怯んだ相手は狙いを外す
-  e.reactionTimer = T.enemy.reactionTime;
-  e.burstLeft = 0;
-}
-
-export function knockdown(world: World, e: Enemy, fromAngle: number, knockback: number): void {
-  e.knockdownTimer = T.gunfu.knockdownTime;
-  e.stunTimer = 0;
-  e.state = 'knockdown';
-  e.stateTime = 0;
-  e.vx = Math.cos(fromAngle) * knockback;
-  e.vy = Math.sin(fromAngle) * knockback;
-  e.burstLeft = 0;
-  // 転倒すると装甲の意味がなくなる（isArmorBlocked が false を返す）
-  emitSound(world, 'bodyfall', e.x, e.y, 110, e.id, false);
-}
+// 崩しの段階そのものは damage.ts が持つ（killEnemy がボスをそこへ振り分けるため）。
+// 従来どおりここから読めるように通しておく。
+export { knockdown, stagger };
 
 /**
  * 銃口逸らし。相手の狙いを外して怯ませ、そのまま至近距離で撃つ。
@@ -122,6 +98,38 @@ export function doDisarm(world: World, e: Enemy): void {
   world.events.emitFx('disarm', e.x, e.y, away, 1.2);
   emitSound(world, 'melee', p.x, p.y, 120, p.id, true);
   startRecovery(world, T.recovery.disarm, 'disarm');
+}
+
+/**
+ * 尋問。殺さずに銃を突きつけて情報を取る。
+ *
+ * レッドサークルで用心棒を脅してヨセフの居場所を聞き出す場面のためのもの。
+ * 対象はレベル側で指定した相手だけなので、右クリックの最優先に置いても
+ * 誤爆しない（interact.ts の優先順位表を参照）。
+ *
+ * 相手は無力化されるが生きたまま残る。ここが「殺すしかない」他の
+ * 行動との違いで、殺さない選択肢が一つだけ存在する場面になる。
+ */
+export function doInterrogate(world: World, e: Enemy): void {
+  const p = world.player;
+  if (e.interrogated || !e.interrogate) return;
+
+  e.interrogated = true;
+  e.weapon = { id: 'fists', ammo: 0, spareMags: 0 };
+  // 以後ずっと動けない。倒したのと同じだけ脅威が消える
+  e.knockdownTimer = 9999;
+  e.state = 'knockdown';
+  e.stateTime = 0;
+  e.vx = 0;
+  e.vy = 0;
+
+  const away = Math.atan2(e.y - p.y, e.x - p.x);
+  world.events.emitFx('disarm', e.x, e.y, away, 1.2);
+  emitSound(world, 'melee', p.x, p.y, 90, p.id, true);
+  startRecovery(world, T.recovery.disarm, 'disarm');
+
+  world.pendingDialogue = { id: e.interrogate, force: true };
+  world.interrogatedTags.push(e.tag);
 }
 
 /** 敵を掴んで人間盾にする */

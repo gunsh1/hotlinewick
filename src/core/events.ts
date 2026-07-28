@@ -44,7 +44,13 @@ export type FxKind =
   | 'casing'
   | 'finish'
   | 'disarm'
-  | 'shieldBreak';
+  | 'shieldBreak'
+  /** ボスに弾が弾かれた。効かないことを一目で伝えるための火花 */
+  | 'bossBlock'
+  /** 金貨を拾った */
+  | 'coin'
+  /** 燃えている */
+  | 'fire';
 
 export interface FxEvent {
   kind: FxKind;

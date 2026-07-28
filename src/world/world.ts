@@ -9,7 +9,9 @@
  */
 
 import type {
+  Actor,
   Bullet,
+  Coin,
   Corpse,
   Door,
   Enemy,
@@ -23,6 +25,7 @@ import type {
   Room,
   Thrown,
 } from './types';
+import type { SceneKind } from '../levels/schema';
 import { EventQueue } from '../core/events';
 import { Rng } from '../core/rng';
 
@@ -50,9 +53,48 @@ export class World {
   thrown: Thrown[] = [];
   flung: FlungBody[] = [];
   corpses: Corpse[] = [];
+  actors: Actor[] = [];
+  coins: Coin[] = [];
 
   events = new EventQueue();
   rng = new Rng();
+
+  /**
+   * 場面の種別。攻撃を封じるか、クリア条件が何かがここで決まる。
+   * 判定を各所に散らすと必ず食い違うので、World が持って一箇所で参照する。
+   */
+  kind: SceneKind = 'combat';
+
+  /**
+   * コンチネンタルの掟。true の間は発砲・殺害が失敗になる。
+   * スクリプトの unlockRule で false になる。
+   */
+  noKilling = false;
+  /** 掟を破った。Game がこれを見て失敗にする */
+  ruleBroken = false;
+  ruleText = '';
+
+  /** 銃声の届く距離の倍率。大音量の場所では縮む */
+  soundMul = 1;
+
+  /** 拾った金貨（この場面で拾った分） */
+  coinsPicked = 0;
+
+  /**
+   * 会話の開始要求。システム側は「どの会話か」だけを置き、
+   * 実際の再生は Game が行う。こうしておくと戦闘のロジックが
+   * 会話の状態機械を知らずに済む。
+   *
+   * force が true なら、一度見た会話でももう一度出す。
+   * 話しかけて何も起きないと壊れて見えるので、能動的な会話は必ず force。
+   */
+  pendingDialogue: { id: string; force: boolean } | null = null;
+
+  /** 尋問し終えた相手の tag。スクリプトのトリガが読む */
+  interrogatedTags: string[] = [];
+
+  /** プレイヤーが今フレーム発砲した。掟の判定に使う */
+  playerFired = false;
 
   /** ワールドの境界（カメラとエディタが使う） */
   bounds: Rect = { x: 0, y: 0, w: 1280, h: 720 };
@@ -166,10 +208,30 @@ export class World {
     return null;
   }
 
+  enemyByTag(tag: string): Enemy | null {
+    for (const e of this.enemies) if (e.tag === tag) return e;
+    return null;
+  }
+
+  actorByTag(tag: string): Actor | null {
+    for (const a of this.actors) if (a.tag === tag) return a;
+    return null;
+  }
+
+  doorByTag(tag: string): Door | null {
+    for (const d of this.doors) if (d.tag === tag) return d;
+    return null;
+  }
+
   aliveEnemies(): number {
     let n = 0;
     for (const e of this.enemies) if (e.alive) n++;
     return n;
+  }
+
+  /** 戦う場面か。walk / lobby / cutscene では攻撃そのものを封じる */
+  get combatEnabled(): boolean {
+    return this.kind === 'combat';
   }
 
   reset(): void {
@@ -185,6 +247,17 @@ export class World {
     this.thrown = [];
     this.flung = [];
     this.corpses = [];
+    this.actors = [];
+    this.coins = [];
+    this.kind = 'combat';
+    this.noKilling = false;
+    this.ruleBroken = false;
+    this.ruleText = '';
+    this.soundMul = 1;
+    this.coinsPicked = 0;
+    this.pendingDialogue = null;
+    this.interrogatedTags = [];
+    this.playerFired = false;
     this.events.reset();
     this.time = 0;
     this.combo = 0;

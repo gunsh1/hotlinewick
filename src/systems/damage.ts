@@ -18,6 +18,50 @@ import { emitSound } from './sound';
 
 export type DamageSource = 'bullet' | 'melee' | 'thrown' | 'doorkick' | 'finish' | 'flung';
 
+/**
+ * 崩しの段階。
+ *
+ *   打撃 → 怯み →（怯み中に再度打撃）→ 転倒 → フィニッシュ
+ *
+ * ここに置いてあるのは、killEnemy がボスを崩しへ振り分けるため。
+ * gunfu.ts に置くと damage → gunfu → damage の循環参照になる。
+ */
+export function stagger(world: World, e: Enemy, fromAngle: number, knockback: number): void {
+  if (e.stunTimer > 0 || e.knockdownTimer > 0) {
+    knockdown(world, e, fromAngle, knockback * 1.4);
+    return;
+  }
+  e.stunTimer = T.gunfu.strikeStun;
+  e.state = 'stunned';
+  e.stateTime = 0;
+  e.vx += Math.cos(fromAngle) * knockback;
+  e.vy += Math.sin(fromAngle) * knockback;
+  // 怯んだ相手は狙いを外す
+  e.reactionTimer = T.enemy.reactionTime;
+  e.burstLeft = 0;
+}
+
+export function knockdown(world: World, e: Enemy, fromAngle: number, knockback: number): void {
+  e.knockdownTimer = T.gunfu.knockdownTime;
+  e.stunTimer = 0;
+  e.state = 'knockdown';
+  e.stateTime = 0;
+  e.vx = Math.cos(fromAngle) * knockback;
+  e.vy = Math.sin(fromAngle) * knockback;
+  e.burstLeft = 0;
+  // 転倒すると装甲の意味がなくなる（isArmorBlocked が false を返す）
+  emitSound(world, 'bodyfall', e.x, e.y, 110, e.id, false);
+}
+
+/**
+ * コンチネンタルの掟を破った。
+ * Game がこれを見て場面を失敗にする。
+ */
+export function breakRule(world: World): void {
+  if (!world.noKilling || world.ruleBroken) return;
+  world.ruleBroken = true;
+}
+
 /** 攻撃が enemy の正面装甲に弾かれるか */
 export function isArmorBlocked(e: Enemy, fromX: number, fromY: number): boolean {
   if (!e.armored) return false;
@@ -27,6 +71,19 @@ export function isArmorBlocked(e: Enemy, fromX: number, fromY: number): boolean 
   return Math.abs(normAngle(a - e.angle)) <= deg(T.enemy.heavyArmorArcDeg);
 }
 
+/**
+ * 名前のある相手は銃でも刃物でも死なない。
+ * 崩して転倒させ、フィニッシュでしか倒せない。
+ *
+ * 判定を killEnemy の入口に置くのが要点で、
+ * 弾・近接・投擲・ドアキックのどの経路から来ても必ずここを通る。
+ * 呼び出し側にそれぞれ書くと、いつか一つ書き漏らして
+ * 「ボスがナイフ一本で死ぬ」ようなことが起きる。
+ */
+export function isBossImmune(e: Enemy, source: DamageSource): boolean {
+  return e.boss !== null && source !== 'finish';
+}
+
 export function killEnemy(
   world: World,
   e: Enemy,
@@ -34,6 +91,20 @@ export function killEnemy(
   impactAngle: number,
 ): void {
   if (!e.alive) return;
+
+  if (isBossImmune(e, source)) {
+    world.events.emitFx('bossBlock', e.x, e.y, impactAngle + Math.PI, 1);
+    // 近接と投擲だけは崩しとして通す。銃は完全に無効。
+    // 銃で崩せてしまうと「近接でしか倒せない」が成立しなくなる
+    if (source === 'melee' || source === 'thrown') {
+      stagger(world, e, impactAngle, T.gunfu.strikeKnockback);
+    }
+    return;
+  }
+
+  // コンチネンタルの掟。館内で殺した時点で失敗
+  if (world.noKilling) breakRule(world);
+
   e.alive = false;
   e.state = 'idle';
 

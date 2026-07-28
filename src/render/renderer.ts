@@ -27,7 +27,18 @@ import { Effects } from './effects';
 import { Lighting } from './lighting';
 import { rectsOverlap } from '../world/collision';
 import { nearestClosedDoorWithin } from '../systems/interact';
-import { charSprite, dirIndex, exitSprite, pickupSprite, reticleSprite, SPRITE, weaponSprite } from './spritegen';
+import {
+  actorSprite,
+  charSprite,
+  coinSprite,
+  dirIndex,
+  exitSprite,
+  pickupSprite,
+  reticleSprite,
+  SPRITE,
+  talkSprite,
+  weaponSprite,
+} from './spritegen';
 import { doorSprite, floorPattern, furnitureSprite, voidPattern, wallSprite } from './tiles';
 import { shade } from './pixel';
 import { doorRect } from '../world/world';
@@ -140,11 +151,16 @@ export class Renderer {
     );
 
     // ---- 2. 部屋ごとの床 ----
-    if (world.rooms.length === 0) {
+    // まず全面をテーマ既定の床で塗ってから、部屋を上に重ねる。
+    // 部屋の矩形は壁の手前で止まるので、ドアの開口部（壁の厚みぶんの帯）は
+    // どの部屋にも属さない。先に塗っておかないと、そこだけ
+    // 建物の外側のレンガが覗いて床に穴が空いて見える。
+    {
       const fp = floorPattern(ctx, 'plain', theme.floor, theme.floorAlt);
       ctx.fillStyle = fp ?? theme.floor;
       ctx.fillRect(world.bounds.x, world.bounds.y, world.bounds.w, world.bounds.h);
-    } else {
+    }
+    if (world.rooms.length > 0) {
       for (const rm of world.rooms) {
         if (!rectsOverlap(rm.rect, view)) continue;
         const fp = floorPattern(ctx, rm.style, rm.a, rm.b);
@@ -204,8 +220,29 @@ export class Renderer {
     cam.apply(ctx);
 
     for (const c of world.corpses) {
-      const kind = c.type === 'player' ? 'player' : c.type;
-      this.blit(ctx, charSprite(kind, 'corpse', dirIndex(c.angle)), c.x, c.y);
+      this.blit(ctx, charSprite(c.type, 'corpse', dirIndex(c.angle)), c.x, c.y);
+    }
+
+    // ---- 金貨 ----
+    for (const c of world.coins) {
+      if (!c.alive) continue;
+      const s = coinSprite();
+      // ゆっくり上下させる。床の柄に紛れないように
+      const bob = Math.round(Math.sin(time * 3 + c.id) * 1.5);
+      ctx.drawImage(s, Math.round(c.x) - (s.width >> 1), Math.round(c.y) - (s.height >> 1) + bob);
+    }
+
+    // ---- 会話に立っている人物 ----
+    for (const a of world.actors) {
+      if (!a.alive) continue;
+      this.blit(ctx, actorSprite(a.who, dirIndex(a.angle)), a.x, a.y);
+      if (a.talk) {
+        const s = talkSprite();
+        const bob = Math.round(Math.sin(time * 4 + a.id) * 1.5);
+        ctx.globalAlpha = a.talked ? 0.45 : 1;
+        ctx.drawImage(s, Math.round(a.x) - (s.width >> 1), Math.round(a.y) - 22 + bob);
+        ctx.globalAlpha = 1;
+      }
     }
 
     for (const p of world.pickups) {
@@ -280,6 +317,12 @@ export class Renderer {
     // ---- 8. ネオンの芯を加算する ----
     this.lighting.overlay(ctx, cam, lights, this.effects.transientLights, theme, time, W, H);
 
+    // ---- 8.5 天候。雨と湯気 ----
+    // 場所そのものの記憶に直結する要素なので、光より前ではなく後ろに置く。
+    // 光の芯の上に降らせないと、雨が発光しているように見えてしまう
+    if (theme.rain) this.drawRain(ctx, W, H, time, theme.rain);
+    if (theme.haze) this.drawHaze(ctx, W, H, time, theme.haze);
+
     // ---- 9. 色調補正。寒色へ寄せてから暖色を少し戻す ----
     // 映画側の画の骨格がこの「寒色の影 × 暖色の光」なので、
     // 画面全体にも同じ傾きを掛けて統一する
@@ -302,8 +345,10 @@ export class Renderer {
     ctx.restore();
 
     // ---- 照準。カーソルの位置に描く ----
-    // ワールドではなく画面に固定されているので、カメラ変換の外で描く
-    if (world.player.alive) {
+    // ワールドではなく画面に固定されているので、カメラ変換の外で描く。
+    // 台本の場面は照準を出さない（呼び出し側が画面外の座標を渡してくる）
+    const aimVisible = cursorBufX > -500 && cursorBufY > -500;
+    if (world.player.alive && aimVisible) {
       const p = world.player;
       const ps = cam.worldToScreen(p.x, p.y);
       const def = getWeapon(p.weapon.id);
@@ -351,11 +396,72 @@ export class Renderer {
     ctx.drawImage(spr, Math.round(x) - SPRITE / 2, Math.round(y) - SPRITE / 2);
   }
 
+  /**
+   * 雨。画面に固定した斜めの線を降らせる。
+   * ワールド座標で降らせるとカメラが動くたびに雨の列がずれて見えるので、
+   * ここは画面座標で処理する。
+   */
+  private drawRain(
+    ctx: CanvasRenderingContext2D,
+    W: number,
+    H: number,
+    time: number,
+    amount: number,
+  ): void {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const n = Math.round(150 * amount);
+    ctx.fillStyle = '#b8d0e8';
+    ctx.globalAlpha = 0.32;
+    for (let i = 0; i < n; i++) {
+      // i ごとに固有の落下速度と位相を持たせる
+      const speed = 340 + (i % 7) * 70;
+      const x = (i * 97) % (W + 60);
+      const y = ((i * 53 + time * speed) % (H + 40)) - 20;
+      const len = 4 + (i % 3) * 2;
+      for (let k = 0; k < len; k++) {
+        ctx.fillRect(Math.round(x - k * 0.7), Math.round(y - k * 2), 1, 1);
+      }
+    }
+    // 落ちた雨の弾け
+    ctx.globalAlpha = 0.22;
+    for (let i = 0; i < 26; i++) {
+      const x = (i * 211 + Math.floor(time * 3) * 97) % W;
+      const y = (i * 137 + Math.floor(time * 3) * 61) % H;
+      ctx.fillRect(x, y, 2, 1);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  /** 湯気・埃。ゆっくり横へ流れる大きな斑 */
+  private drawHaze(
+    ctx: CanvasRenderingContext2D,
+    W: number,
+    H: number,
+    time: number,
+    color: string,
+  ): void {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = color;
+    for (let i = 0; i < 16; i++) {
+      const phase = time * (8 + (i % 5) * 4) + i * 71;
+      const x = (phase % (W + 160)) - 80;
+      const y = (i * 97) % H;
+      const r = 26 + (i % 4) * 14;
+      ctx.globalAlpha = 0.05 + 0.03 * Math.sin(time * 0.7 + i);
+      ctx.fillRect(Math.round(x - r), Math.round(y - r / 2), r * 2, r);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
   private drawPlayer(ctx: CanvasRenderingContext2D, world: World, theme: Theme): void {
     const p = world.player;
     const d = dirIndex(p.angle);
     const variant = p.guarding ? 'guard' : 'idle';
-    this.blit(ctx, charSprite('player', variant, d), p.x, p.y);
+    this.blit(ctx, charSprite('player', variant, d, p.outfit), p.x, p.y);
     const def = getWeapon(p.weapon.id);
     if (def.category !== 'fists') {
       this.blit(ctx, weaponSprite(def.id, d), p.x, p.y);
@@ -396,12 +502,23 @@ export class Renderer {
     const downed = e.knockdownTimer > 0;
     const isShield = e.id === world.player.shieldId;
 
-    // 状態リング。巡回=無し / 調査=黄 / 戦闘=赤
+    // 状態リング。巡回=無し / 調査=黄 / 戦闘=赤 / ボス=白い二重
     if (!downed) {
       let ring: string | null = null;
       if (e.state === 'combat') ring = '#ff2e4d';
       else if (e.state === 'investigate' || e.state === 'search') ring = '#ffd24a';
       if (isShield) ring = '#ffd24a';
+      if (e.boss !== null) {
+        // 名前のある相手は一目で分かるようにする。
+        // 「撃っても効かない」と気づく前に近づかせるための印
+        ctx.fillStyle = '#f0f0ff';
+        ctx.globalAlpha = 0.55 + 0.25 * Math.sin(time * 4);
+        for (let i = 0; i < 26; i++) {
+          const a = (i / 26) * Math.PI * 2;
+          ctx.fillRect(Math.round(e.x + Math.cos(a) * 19), Math.round(e.y + Math.sin(a) * 19), 1, 1);
+        }
+        ctx.globalAlpha = 1;
+      }
       if (ring) {
         ctx.fillStyle = ring;
         ctx.globalAlpha = e.state === 'combat' ? 0.9 : 0.65;
@@ -414,7 +531,7 @@ export class Renderer {
       }
     }
 
-    this.blit(ctx, charSprite(e.type, downed ? 'down' : 'idle', d), e.x, e.y);
+    this.blit(ctx, charSprite(e.type, downed ? 'down' : 'idle', d, e.outfit), e.x, e.y);
     if (!downed) {
       const def = getWeapon(e.weapon.id);
       if (def.category !== 'fists') this.blit(ctx, weaponSprite(def.id, d), e.x, e.y);

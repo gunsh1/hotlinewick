@@ -2,24 +2,28 @@
  * 「今そのボタンを押すと何が起きるか」の判定を 1 箇所に集約する。
  *
  * ボタンは 3 つしかなく、それぞれが状況で別の行動になる。
- *   左クリック … 殴る / 振る / 撃つ / 銃口逸らし
- *   右クリック … 奪う / 拾う / 投げる（長押しで落とす）
+ *   左クリック … 殴る / 振る / 撃つ / 銃口逸らし / 話す
+ *   右クリック … 尋問 / 奪う / 拾う / 投げる（長押しで落とす）
  *   Space      … フィニッシュ / 人間盾
  *
  * この構成では誤爆（投げたいのに拾う、掴みたいのに殴る）が最大のリスクになる。
  * 判定をここに集約し、HUD とデバッグ表示が同じ関数を読むことで、
  * プレイヤーが常に「次に何が起きるか」を確認できるようにする。
+ *
+ * 戦わない場面（walk / lobby / cutscene）では攻撃そのものを封じる。
+ * ここで封じておけば、非戦闘の場面で誤って撃つ経路が存在しなくなる。
  */
 
 import { T } from '../config/tuning';
 import { getWeapon, isGun, isMelee } from '../config/weapons';
 import { dist2 } from '../core/math';
 import { doorRect } from '../world/world';
-import type { Door, Enemy, Pickup } from '../world/types';
+import type { Actor, Door, Enemy, Pickup } from '../world/types';
 import type { World } from '../world/world';
 
 export type AttackIntent =
   | { kind: 'none' }
+  | { kind: 'talk'; actor: Actor }
   | { kind: 'meleeSwing' }
   | { kind: 'deflect'; enemy: Enemy }
   | { kind: 'shoot' }
@@ -28,6 +32,7 @@ export type AttackIntent =
 
 export type InteractIntent =
   | { kind: 'none' }
+  | { kind: 'interrogate'; enemy: Enemy }
   | { kind: 'disarm'; enemy: Enemy }
   | { kind: 'pickup'; pickup: Pickup }
   | { kind: 'throw' };
@@ -40,6 +45,8 @@ export type ActionIntent =
 
 /** 拾得判定の距離 */
 export const PICKUP_RANGE = 27;
+/** 話しかけられる距離。少し広めにして、近づけば必ず出るようにする */
+export const TALK_RANGE = 40;
 
 export function nearestEnemyWithin(
   world: World,
@@ -77,12 +84,27 @@ export function nearestPickupWithin(world: World, range: number): Pickup | null 
   return best;
 }
 
+export function nearestActorWithin(world: World, range: number): Actor | null {
+  const p = world.player;
+  let best: Actor | null = null;
+  let bestD = range * range;
+  for (const a of world.actors) {
+    if (!a.alive || !a.talk) continue;
+    const d = dist2(p.x, p.y, a.x, a.y);
+    if (d < bestD) {
+      bestD = d;
+      best = a;
+    }
+  }
+  return best;
+}
+
 export function nearestClosedDoorWithin(world: World, range: number): Door | null {
   const p = world.player;
   let best: Door | null = null;
   let bestD = range * range;
   for (const d of world.doors) {
-    if (!d.alive || d.open) continue;
+    if (!d.alive || d.open || d.locked) continue;
     const r = doorRect(d);
     const cx = Math.max(r.x, Math.min(p.x, r.x + r.w));
     const cy = Math.max(r.y, Math.min(p.y, r.y + r.h));
@@ -102,12 +124,20 @@ export function isStaggered(e: Enemy): boolean {
 
 /**
  * 左クリックの意図。
- * 優先順位: 近接武器の振り > 銃口逸らし > 射撃 > 素手打撃
+ * 優先順位: 話す > 近接武器の振り > 銃口逸らし > 射撃 > 素手打撃
  *
  * フィニッシュはここには無い。Space 側へ移してある。
  */
 export function resolveAttack(world: World): AttackIntent {
   const p = world.player;
+
+  // 戦わない場面では、話す以外の何も出ない
+  if (!world.combatEnabled) {
+    const a = nearestActorWithin(world, TALK_RANGE);
+    if (a) return { kind: 'talk', actor: a };
+    return { kind: 'none' };
+  }
+
   const def = getWeapon(p.weapon.id);
 
   // 近接武器を持っていれば常に振る
@@ -131,7 +161,10 @@ export function resolveAttack(world: World): AttackIntent {
 
 /**
  * 右クリック（タップ）の意図。
- * 優先順位: 奪取 > 拾得 > 投擲
+ * 優先順位: 尋問 > 奪取 > 拾得 > 投擲
+ *
+ * 尋問は対象が限定的（レベル側で指定した相手だけ）なので、
+ * 最優先に置いても誤爆しない。窓を逃すと殺すしかなくなるため最優先。
  *
  * 手ぶらなら足元の武器を拾い、持っていれば投げる。
  * 「投げて拾う」を強制することで企画書 4 章の武器交換の流れが生まれる。
@@ -141,18 +174,31 @@ export function resolveInteract(world: World): InteractIntent {
   const p = world.player;
   const holding = getWeapon(p.weapon.id).category !== 'fists';
 
-  // 怯んだ敵から奪う。窓が短く価値が高いので最優先
-  const staggered = nearestEnemyWithin(world, T.gunfu.range, (e) => {
-    if (T.gunfu.disarmRequiresStun && !isStaggered(e)) return false;
-    return getWeapon(e.weapon.id).category !== 'fists';
-  });
-  if (staggered) return { kind: 'disarm', enemy: staggered };
+  if (world.combatEnabled) {
+    // 尋問できる相手。生きたまま情報を取る
+    const target = nearestEnemyWithin(
+      world,
+      T.gunfu.range + 6,
+      (e) => e.interrogate !== null && !e.interrogated,
+    );
+    if (target) return { kind: 'interrogate', enemy: target };
+
+    // 怯んだ敵から奪う。窓が短く価値が高い
+    const staggered = nearestEnemyWithin(world, T.gunfu.range, (e) => {
+      if (T.gunfu.disarmRequiresStun && !isStaggered(e)) return false;
+      return getWeapon(e.weapon.id).category !== 'fists';
+    });
+    if (staggered) return { kind: 'disarm', enemy: staggered };
+  }
 
   if (!holding) {
     const pk = nearestPickupWithin(world, PICKUP_RANGE);
     if (pk) return { kind: 'pickup', pickup: pk };
     return { kind: 'none' };
   }
+
+  // 戦わない場面では投げるものが飛ばない
+  if (!world.combatEnabled) return { kind: 'none' };
 
   return { kind: 'throw' };
 }
@@ -163,6 +209,7 @@ export function resolveInteract(world: World): InteractIntent {
  */
 export function resolveAction(world: World): ActionIntent {
   const p = world.player;
+  if (!world.combatEnabled) return { kind: 'none' };
   if (p.shieldId !== 0) return { kind: 'release' };
 
   const downed = nearestEnemyWithin(world, T.gunfu.range, (e) => e.knockdownTimer > 0);
@@ -171,7 +218,8 @@ export function resolveAction(world: World): ActionIntent {
   const grabbable = nearestEnemyWithin(
     world,
     T.gunfu.range,
-    (e) => e.regrabCooldown <= 0 && e.knockdownTimer <= 0,
+    // ボスは掴めない。掴んで人間盾にできると、崩して倒す流れが崩れる
+    (e) => e.regrabCooldown <= 0 && e.knockdownTimer <= 0 && e.boss === null,
   );
   if (grabbable) return { kind: 'grab', enemy: grabbable };
 
@@ -182,16 +230,18 @@ export function resolveAction(world: World): ActionIntent {
 
 export function attackLabel(i: AttackIntent): string {
   switch (i.kind) {
+    case 'talk':
+      return '話す';
     case 'meleeSwing':
-      return 'SWING';
+      return '振る';
     case 'deflect':
-      return 'DEFLECT';
+      return '銃口を逸らす';
     case 'shoot':
-      return 'FIRE';
+      return '撃つ';
     case 'dryFire':
-      return 'EMPTY';
+      return '弾切れ';
     case 'strike':
-      return 'PUNCH';
+      return '殴る';
     default:
       return '-';
   }
@@ -199,12 +249,14 @@ export function attackLabel(i: AttackIntent): string {
 
 export function interactLabel(i: InteractIntent): string {
   switch (i.kind) {
+    case 'interrogate':
+      return '問い詰める';
     case 'disarm':
-      return 'DISARM';
+      return '奪う';
     case 'pickup':
-      return 'PICK UP';
+      return '拾う';
     case 'throw':
-      return 'THROW';
+      return '投げる';
     default:
       return '-';
   }
@@ -213,11 +265,11 @@ export function interactLabel(i: InteractIntent): string {
 export function actionLabel(i: ActionIntent): string {
   switch (i.kind) {
     case 'finish':
-      return 'FINISH';
+      return 'とどめ';
     case 'grab':
-      return 'HUMAN SHIELD';
+      return '人間盾';
     case 'release':
-      return 'RELEASE';
+      return '離す';
     default:
       return '-';
   }

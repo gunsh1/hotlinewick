@@ -297,6 +297,102 @@ export class Effects {
         break;
       }
 
+      case 'bossBlock': {
+        // 弾が効かないことは一目で伝わらないといけない。
+        // 分からないまま撃ち尽くすと詰むので、ここは派手にする
+        this.transientLights.push({
+          x: fx.x,
+          y: fx.y,
+          r: 54,
+          color: '#ffd08a',
+          life: 0.08,
+          max: 0.08,
+        });
+        this.add({
+          kind: 'ring',
+          x: fx.x,
+          y: fx.y,
+          vx: 0,
+          vy: 0,
+          life: 0.18,
+          maxLife: 0.18,
+          size: 4,
+          drag: 0,
+          color: '#ffe0a0',
+        });
+        for (let i = 0; i < 12; i++) {
+          const a = fx.angle + r.spread(1.3);
+          this.add({
+            kind: 'spark',
+            x: fx.x,
+            y: fx.y,
+            vx: Math.cos(a) * r.range(120, 330),
+            vy: Math.sin(a) * r.range(120, 330),
+            life: r.range(0.08, 0.24),
+            maxLife: 0.24,
+            size: 1,
+            drag: 7,
+            color: '#fff2c8',
+          });
+        }
+        this.shake += 2.2;
+        break;
+      }
+
+      case 'coin': {
+        this.transientLights.push({
+          x: fx.x,
+          y: fx.y,
+          r: 40,
+          color: '#ffd24a',
+          life: 0.2,
+          max: 0.2,
+        });
+        for (let i = 0; i < 7; i++) {
+          const a = r.range(0, 6.28);
+          this.add({
+            kind: 'spark',
+            x: fx.x,
+            y: fx.y,
+            vx: Math.cos(a) * r.range(20, 70),
+            vy: Math.sin(a) * r.range(20, 70) - 40,
+            life: r.range(0.2, 0.45),
+            maxLife: 0.45,
+            size: 1,
+            drag: 3,
+            color: '#ffd24a',
+          });
+        }
+        break;
+      }
+
+      case 'fire': {
+        this.transientLights.push({
+          x: fx.x,
+          y: fx.y,
+          r: 150 * fx.power,
+          color: '#ff8020',
+          life: 0.4,
+          max: 0.4,
+        });
+        for (let i = 0; i < 10; i++) {
+          const a = -Math.PI / 2 + r.spread(1.1);
+          this.add({
+            kind: 'smoke',
+            x: fx.x + r.spread(8),
+            y: fx.y + r.spread(8),
+            vx: Math.cos(a) * r.range(10, 50),
+            vy: Math.sin(a) * r.range(30, 90),
+            life: r.range(0.3, 0.9),
+            maxLife: 0.9,
+            size: 3,
+            drag: 1.4,
+            color: r.next() > 0.45 ? '#ff9a30' : '#6a5a50',
+          });
+        }
+        break;
+      }
+
       case 'finish': {
         const n = Math.round(T.fx.bloodParticles * 2);
         for (let i = 0; i < n; i++) {

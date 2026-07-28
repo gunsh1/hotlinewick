@@ -8,7 +8,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { World } from '../src/world/world';
-import { createEnemy, createPickup, createPlayer, makeWeapon } from '../src/entities/factory';
+import { createActor, createEnemy, createPickup, createPlayer, makeWeapon } from '../src/entities/factory';
 import { resolveAction, resolveAttack, resolveInteract } from '../src/systems/interact';
 import { doDoorKick, doorSwingAwayFrom } from '../src/systems/actions';
 import { updatePlayer } from '../src/systems/player';
@@ -41,6 +41,8 @@ function makeWorld(): World {
   setDifficulty('hotline');
   w.player = createPlayer(w, 0, 0);
   w.bounds = { x: -2000, y: -2000, w: 4000, h: 4000 };
+  // 既定は戦闘の場面。walk / lobby は個別のテストで指定する
+  w.kind = 'combat';
   return w;
 }
 
@@ -136,6 +138,81 @@ describe('右クリック（奪う / 拾う / 投げる）', () => {
     createPickup(w, 8, 0, makeWeapon('smg'), 0, 0.3);
     expect(resolveInteract(w).kind).toBe('none');
   });
+
+  it('尋問できる相手が最優先', () => {
+    // 窓を逃すと殺すしかなくなるので、奪取より上に置いてある
+    w.player.weapon = makeWeapon('pistol');
+    createPickup(w, 8, 0, makeWeapon('shotgun'), 0, 0);
+    const armed = createEnemy(w, 16, 0, 'pistol', Math.PI, 'pistol');
+    armed.stunTimer = 1;
+    const target = createEnemy(w, 14, 0, 'melee', Math.PI, 'bat');
+    target.interrogate = 'redcircle_bouncer';
+    target.tag = 'bouncer';
+    w.enemies.push(armed, target);
+    expect(resolveInteract(w).kind).toBe('interrogate');
+  });
+
+  it('尋問済みの相手はもう対象にならない', () => {
+    const target = createEnemy(w, 14, 0, 'melee', Math.PI, 'bat');
+    target.interrogate = 'redcircle_bouncer';
+    target.interrogated = true;
+    w.enemies.push(target);
+    expect(resolveInteract(w).kind).not.toBe('interrogate');
+  });
+});
+
+/**
+ * 戦わない場面。
+ * 攻撃の経路そのものを断つことで、非戦闘の場面で誤って撃つ手段が無くなる。
+ */
+describe('walk / lobby では戦えない', () => {
+  let w: World;
+  beforeEach(() => {
+    w = makeWorld();
+    w.kind = 'walk';
+  });
+
+  it('銃を持っていても撃てない', () => {
+    w.player.weapon = makeWeapon('pistol');
+    expect(resolveAttack(w).kind).toBe('none');
+  });
+
+  it('近接武器も振れない', () => {
+    w.player.weapon = makeWeapon('knife');
+    expect(resolveAttack(w).kind).toBe('none');
+  });
+
+  it('Space も何も起きない', () => {
+    w.enemies.push(createEnemy(w, 15, 0, 'pistol', Math.PI));
+    expect(resolveAction(w).kind).toBe('none');
+  });
+
+  it('投げることもできない', () => {
+    w.player.weapon = makeWeapon('pistol');
+    expect(resolveInteract(w).kind).toBe('none');
+  });
+
+  it('拾うのはできる（掘り起こしの場面で銃を手にするため）', () => {
+    createPickup(w, 8, 0, makeWeapon('pistol'), 0, 0);
+    expect(resolveInteract(w).kind).toBe('pickup');
+  });
+
+  it('近くの相手に話しかけられる', () => {
+    createActor(w, 20, 0, 'winston', 0, true, 'winston');
+    const i = resolveAttack(w);
+    expect(i.kind).toBe('talk');
+    if (i.kind === 'talk') expect(i.actor.who).toBe('winston');
+  });
+
+  it('話しかけられない相手には反応しない', () => {
+    createActor(w, 20, 0, 'daisy', 0, false, 'daisy');
+    expect(resolveAttack(w).kind).toBe('none');
+  });
+
+  it('遠い相手には話しかけられない', () => {
+    createActor(w, 400, 0, 'winston', 0, true, 'winston');
+    expect(resolveAttack(w).kind).toBe('none');
+  });
 });
 
 describe('Space（フィニッシュ / 人間盾）', () => {
@@ -202,6 +279,8 @@ describe('ドアキックは歩いてぶつかると発動する', () => {
       swing: 0,
       swingDir: 1,
       alive: true,
+      tag: '',
+      locked: false,
     };
     w.doors.push(d);
     w.markGeometryDirty();
@@ -262,6 +341,8 @@ describe('ドアは自分のいない側へ開く', () => {
       swing: 0,
       swingDir: 1,
       alive: true,
+      tag: '',
+      locked: false,
     };
   }
 

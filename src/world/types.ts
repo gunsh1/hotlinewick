@@ -1,6 +1,6 @@
 /** エンティティ型定義。ECS は使わず、型付き配列 + システム関数で処理する。 */
 
-import type { FloorStyle, FurnitureKind } from '../levels/schema';
+import type { BossKind, EnemyOutfit, FloorStyle, FurnitureKind } from '../levels/schema';
 
 export interface Rect {
   x: number;
@@ -79,7 +79,16 @@ export interface Player {
   deathTimer: number;
   /** 足音タイマー */
   footstepTimer: number;
+
+  /** 負傷。移動が遅く、画面が脈打つ */
+  wounded: boolean;
+  /** スーツを持っていない（ガードそのものが出せない） */
+  noSuit: boolean;
+  /** 見た目 */
+  outfit: PlayerOutfit;
 }
+
+export type PlayerOutfit = 'casual' | 'suit' | 'bloody';
 
 export type PlayerAction =
   | 'none'
@@ -150,6 +159,60 @@ export interface Enemy {
   regrabCooldown: number;
   /** プレイヤーが今フレーム視界内にいるか（デバッグ表示用） */
   seesPlayer: boolean;
+
+  /**
+   * ボス。銃弾が全方位で弾かれ、崩してフィニッシュするしかない。
+   * 名前のある相手にだけ付ける。
+   */
+  boss: BossKind | null;
+  /** 尋問できる相手。掴んだ時に殺さず会話へ入る */
+  interrogate: string | null;
+  /** 尋問済み */
+  interrogated: boolean;
+  /** スクリプトから参照する名前 */
+  tag: string;
+  /** 場所ごとの装い */
+  outfit: EnemyOutfit;
+}
+
+/**
+ * 会話や案内のために立っている人物。
+ * 敵ではないので撃てず、当たり判定も持たない。
+ */
+export interface Actor {
+  id: number;
+  x: number;
+  y: number;
+  angle: number;
+  /** 顔グラとスプライトの種別 */
+  who: string;
+  /** 近づいて話せるか */
+  talk: boolean;
+  tag: string;
+  alive: boolean;
+  /** プレイヤーについてくる（犬） */
+  follow: boolean;
+  /** 会話済み（一度話した相手には印を出さない） */
+  talked: boolean;
+
+  /** move ビートの補間 */
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  moveT: number;
+  moveDur: number;
+}
+
+/** 床に落ちている金貨 */
+export interface Coin {
+  id: number;
+  x: number;
+  y: number;
+  n: number;
+  alive: boolean;
+  /** 拾った時の浮き上がり演出 */
+  pickTimer: number;
 }
 
 export interface Bullet {
@@ -219,7 +282,7 @@ export interface Corpse {
   x: number;
   y: number;
   angle: number;
-  type: EnemyType | 'player';
+  type: EnemyType | 'player' | 'dog' | 'civilian';
   /** 死亡からの経過。演出に使う */
   age: number;
   /** 味方が発見済みか（何度も驚かない） */
@@ -240,6 +303,10 @@ export interface Door {
   /** 開く方向 +1 / -1 */
   swingDir: number;
   alive: boolean;
+  /** スクリプトから参照する名前 */
+  tag: string;
+  /** 蹴っても開かない。スクリプトの openDoor でのみ開く */
+  locked: boolean;
 }
 
 export interface Glass {
