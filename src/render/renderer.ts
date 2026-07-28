@@ -192,7 +192,17 @@ export class Renderer {
       ctx.drawImage(wallSprite(theme, ww, wh), Math.round(w.x), Math.round(w.y));
     }
 
-    // ---- 6. エンティティ ----
+    ctx.restore();
+
+    // ---- 6. 色付きの影。環境レイヤにだけ掛ける ----
+    // キャラクターに掛けないのが要点。暗い部屋でも敵と武器は必ず見える
+    const lights = [...world.lights, Lighting.playerLight(world.player.x, world.player.y, theme)];
+    this.lighting.shade(ctx, cam, lights, this.effects.transientLights, theme, time, W, H);
+
+    // ---- 7. エンティティ ----
+    ctx.save();
+    cam.apply(ctx);
+
     for (const c of world.corpses) {
       const kind = c.type === 'player' ? 'player' : c.type;
       this.blit(ctx, charSprite(kind, 'corpse', dirIndex(c.angle)), c.x, c.y);
@@ -267,9 +277,29 @@ export class Renderer {
 
     ctx.restore();
 
-    // ---- 7. ネオンを加算する（暗くはしない）----
-    const lights = [...world.lights, Lighting.playerLight(world.player.x, world.player.y, theme)];
+    // ---- 8. ネオンの芯を加算する ----
     this.lighting.overlay(ctx, cam, lights, this.effects.transientLights, theme, time, W, H);
+
+    // ---- 9. 色調補正。寒色へ寄せてから暖色を少し戻す ----
+    // 映画側の画の骨格がこの「寒色の影 × 暖色の光」なので、
+    // 画面全体にも同じ傾きを掛けて統一する
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (theme.gradeCoolAmount > 0) {
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = theme.gradeCoolAmount;
+      ctx.fillStyle = theme.gradeCool;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (theme.gradeWarmAmount > 0) {
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = theme.gradeWarmAmount;
+      ctx.fillStyle = theme.gradeWarm;
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.restore();
 
     // ---- 照準。カーソルの位置に描く ----
     // ワールドではなく画面に固定されているので、カメラ変換の外で描く
@@ -296,7 +326,24 @@ export class Renderer {
       ctx.drawImage(r, Math.round(cursorBufX) - (r.width >> 1), Math.round(cursorBufY) - (r.height >> 1));
     }
 
-    // ビネットは掛けない。画面の隅まで均一に明るいのがこの見た目の要件。
+    // ---- 10. 周辺減光 ----
+    if (theme.vignette > 0) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const g = ctx.createRadialGradient(
+        W / 2,
+        H / 2,
+        Math.min(W, H) * 0.34,
+        W / 2,
+        H / 2,
+        Math.max(W, H) * 0.72,
+      );
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, `rgba(4,6,14,${theme.vignette})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
   }
 
   /** スプライトを中心合わせで整数座標に貼る */

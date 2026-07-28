@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 部屋ごとの床色。場所の違いは照明ではなく床の色で伝える。
  * Red Circle は青と紫のクラブ照明、黒い搬入口、赤いラウンジ。
  */
@@ -88,11 +88,11 @@ const area1: LevelData = {
     { x: 560, y: 200, weapon: 'pistol' },
   ],
   lights: [
-    { x: 90, y: 640, r: 220, color: '#22e0ff', intensity: 0.7 },
-    { x: 300, y: 380, r: 340, color: '#ff2e88', intensity: 0.85 },
-    { x: 580, y: 380, r: 300, color: '#7a2eff', intensity: 0.7 },
-    { x: 950, y: 250, r: 340, color: '#ff2e88', intensity: 0.6, flicker: 0.7 },
-    { x: 950, y: 620, r: 300, color: '#22e0ff', intensity: 0.6 },
+    { x: 90, y: 640, r: 220, color: '#1fa8ff', intensity: 0.7 },
+    { x: 300, y: 380, r: 340, color: '#ff1f4a', intensity: 0.85 },
+    { x: 580, y: 380, r: 300, color: '#8a2aff', intensity: 0.7 },
+    { x: 950, y: 250, r: 340, color: '#ff1f4a', intensity: 0.6, flicker: 0.7 },
+    { x: 950, y: 620, r: 300, color: '#1fa8ff', intensity: 0.6 },
   ],
   exit: { x: 1110, y: 690, r: 44 },
 };
@@ -170,13 +170,13 @@ const area2: LevelData = {
     { x: 860, y: 250, weapon: 'smg' },
   ],
   lights: [
-    { x: 80, y: 420, r: 300, color: '#22e0ff', intensity: 0.6 },
-    { x: 240, y: 130, r: 260, color: '#ff2e88', intensity: 0.8, flicker: 1.4 },
-    { x: 240, y: 390, r: 260, color: '#ff2e88', intensity: 0.8 },
-    { x: 240, y: 660, r: 260, color: '#ff8a2e', intensity: 0.7 },
-    { x: 560, y: 400, r: 340, color: '#7a2eff', intensity: 0.75 },
-    { x: 800, y: 350, r: 400, color: '#22e0ff', intensity: 0.8 },
-    { x: 1080, y: 620, r: 340, color: '#ff2e88', intensity: 0.7 },
+    { x: 80, y: 420, r: 300, color: '#1fa8ff', intensity: 0.6 },
+    { x: 240, y: 130, r: 260, color: '#ff1f4a', intensity: 0.8, flicker: 1.4 },
+    { x: 240, y: 390, r: 260, color: '#ff1f4a', intensity: 0.8 },
+    { x: 240, y: 660, r: 260, color: '#ff7a2a', intensity: 0.7 },
+    { x: 560, y: 400, r: 340, color: '#8a2aff', intensity: 0.75 },
+    { x: 800, y: 350, r: 400, color: '#1fa8ff', intensity: 0.8 },
+    { x: 1080, y: 620, r: 340, color: '#ff1f4a', intensity: 0.7 },
   ],
   exit: { x: 1140, y: 740, r: 46 },
 };
@@ -249,12 +249,12 @@ const area3: LevelData = {
     { x: 1240, y: 760, weapon: 'pistol' },
   ],
   lights: [
-    { x: 120, y: 420, r: 300, color: '#22e0ff', intensity: 0.6 },
-    { x: 400, y: 300, r: 380, color: '#ff2e88', intensity: 0.8 },
-    { x: 740, y: 240, r: 380, color: '#ffb02e', intensity: 0.85, flicker: 0.9 },
-    { x: 740, y: 620, r: 420, color: '#7a2eff', intensity: 0.8 },
-    { x: 1180, y: 240, r: 360, color: '#22e0ff', intensity: 0.7 },
-    { x: 1180, y: 640, r: 380, color: '#ff2e88', intensity: 0.75, flicker: 1.8 },
+    { x: 120, y: 420, r: 300, color: '#1fa8ff', intensity: 0.6 },
+    { x: 400, y: 300, r: 380, color: '#ff1f4a', intensity: 0.8 },
+    { x: 740, y: 240, r: 380, color: '#ff7a2a', intensity: 0.85, flicker: 0.9 },
+    { x: 740, y: 620, r: 420, color: '#8a2aff', intensity: 0.8 },
+    { x: 1180, y: 240, r: 360, color: '#1fa8ff', intensity: 0.7 },
+    { x: 1180, y: 640, r: 380, color: '#ff1f4a', intensity: 0.75, flicker: 1.8 },
   ],
   exit: { x: 1260, y: 760, r: 46 },
 };
@@ -327,13 +327,13 @@ const area4: LevelData = {
     { x: 460, y: 140, weapon: 'pistol' },
   ],
   lights: [
-    { x: 720, y: 120, r: 460, color: '#ff2e88', intensity: 1.0, flicker: 2.6 },
-    { x: 300, y: 380, r: 380, color: '#22e0ff', intensity: 0.75 },
-    { x: 300, y: 780, r: 340, color: '#7a2eff', intensity: 0.7 },
-    { x: 760, y: 560, r: 480, color: '#ff2e88', intensity: 0.8, flicker: 1.2 },
-    { x: 1100, y: 200, r: 380, color: '#22e0ff', intensity: 0.8 },
-    { x: 1280, y: 500, r: 400, color: '#ffb02e', intensity: 0.7 },
-    { x: 1100, y: 800, r: 360, color: '#7a2eff', intensity: 0.7 },
+    { x: 720, y: 120, r: 460, color: '#ff1f4a', intensity: 1.0, flicker: 2.6 },
+    { x: 300, y: 380, r: 380, color: '#1fa8ff', intensity: 0.75 },
+    { x: 300, y: 780, r: 340, color: '#8a2aff', intensity: 0.7 },
+    { x: 760, y: 560, r: 480, color: '#ff1f4a', intensity: 0.8, flicker: 1.2 },
+    { x: 1100, y: 200, r: 380, color: '#1fa8ff', intensity: 0.8 },
+    { x: 1280, y: 500, r: 400, color: '#ff7a2a', intensity: 0.7 },
+    { x: 1100, y: 800, r: 360, color: '#8a2aff', intensity: 0.7 },
   ],
   exit: { x: 1350, y: 820, r: 48 },
 };
@@ -401,11 +401,11 @@ const area5: LevelData = {
     { x: 980, y: 600, weapon: 'shotgun' },
   ],
   lights: [
-    { x: 140, y: 350, r: 320, color: '#22e0ff', intensity: 0.65 },
-    { x: 400, y: 350, r: 340, color: '#ff2e88', intensity: 0.7 },
-    { x: 660, y: 350, r: 340, color: '#7a2eff', intensity: 0.7 },
-    { x: 920, y: 350, r: 340, color: '#ff2e88', intensity: 0.7, flicker: 1.1 },
-    { x: 1320, y: 350, r: 420, color: '#ffb02e', intensity: 0.85 },
+    { x: 140, y: 350, r: 320, color: '#1fa8ff', intensity: 0.65 },
+    { x: 400, y: 350, r: 340, color: '#ff1f4a', intensity: 0.7 },
+    { x: 660, y: 350, r: 340, color: '#8a2aff', intensity: 0.7 },
+    { x: 920, y: 350, r: 340, color: '#ff1f4a', intensity: 0.7, flicker: 1.1 },
+    { x: 1320, y: 350, r: 420, color: '#ff7a2a', intensity: 0.85 },
   ],
   exit: { x: 1440, y: 620, r: 48 },
 };

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * ミッション 3：美術館
  * 白と金、冷たい青の影。開けた展示室とガラスケース。
  *
@@ -80,12 +80,12 @@ const area1: LevelData = {
     { x: 1160, y: 720, weapon: 'smg' },
   ],
   lights: [
-    { x: 680, y: 700, r: 340, color: '#8ab4ff', intensity: 0.6 },
-    { x: 680, y: 280, r: 400, color: '#ffd76a', intensity: 0.85 },
-    { x: 340, y: 400, r: 380, color: '#ffd76a', intensity: 0.6 },
-    { x: 1020, y: 400, r: 380, color: '#ffd76a', intensity: 0.6 },
-    { x: 140, y: 400, r: 300, color: '#8ab4ff', intensity: 0.5 },
-    { x: 1220, y: 400, r: 300, color: '#8ab4ff', intensity: 0.5 },
+    { x: 680, y: 700, r: 340, color: '#5aa8ff', intensity: 0.6 },
+    { x: 680, y: 280, r: 400, color: '#ffc84a', intensity: 0.85 },
+    { x: 340, y: 400, r: 380, color: '#ffc84a', intensity: 0.6 },
+    { x: 1020, y: 400, r: 380, color: '#ffc84a', intensity: 0.6 },
+    { x: 140, y: 400, r: 300, color: '#5aa8ff', intensity: 0.5 },
+    { x: 1220, y: 400, r: 300, color: '#5aa8ff', intensity: 0.5 },
   ],
   exit: { x: 680, y: 100, r: 50 },
 };
@@ -158,12 +158,12 @@ const area2: LevelData = {
     { x: 1140, y: 410, weapon: 'smg' },
   ],
   lights: [
-    { x: 140, y: 410, r: 320, color: '#8ab4ff', intensity: 0.55 },
-    { x: 400, y: 410, r: 380, color: '#ffd76a', intensity: 0.7 },
-    { x: 740, y: 200, r: 340, color: '#ffd76a', intensity: 0.65 },
-    { x: 740, y: 620, r: 340, color: '#ffd76a', intensity: 0.65 },
-    { x: 950, y: 410, r: 400, color: '#8ab4ff', intensity: 0.6 },
-    { x: 1300, y: 410, r: 380, color: '#ffd76a', intensity: 0.7 },
+    { x: 140, y: 410, r: 320, color: '#5aa8ff', intensity: 0.55 },
+    { x: 400, y: 410, r: 380, color: '#ffc84a', intensity: 0.7 },
+    { x: 740, y: 200, r: 340, color: '#ffc84a', intensity: 0.65 },
+    { x: 740, y: 620, r: 340, color: '#ffc84a', intensity: 0.65 },
+    { x: 950, y: 410, r: 400, color: '#5aa8ff', intensity: 0.6 },
+    { x: 1300, y: 410, r: 380, color: '#ffc84a', intensity: 0.7 },
   ],
   exit: { x: 1350, y: 740, r: 46 },
 };
@@ -240,12 +240,12 @@ const area3: LevelData = {
     { x: 1160, y: 140, weapon: 'rifle' },
   ],
   lights: [
-    { x: 120, y: 440, r: 300, color: '#8ab4ff', intensity: 0.55 },
-    { x: 420, y: 440, r: 380, color: '#ffd76a', intensity: 0.7 },
-    { x: 820, y: 440, r: 380, color: '#8ab4ff', intensity: 0.65 },
-    { x: 1200, y: 440, r: 380, color: '#ffd76a', intensity: 0.7 },
-    { x: 700, y: 120, r: 340, color: '#ffd76a', intensity: 0.6 },
-    { x: 700, y: 760, r: 340, color: '#8ab4ff', intensity: 0.6 },
+    { x: 120, y: 440, r: 300, color: '#5aa8ff', intensity: 0.55 },
+    { x: 420, y: 440, r: 380, color: '#ffc84a', intensity: 0.7 },
+    { x: 820, y: 440, r: 380, color: '#5aa8ff', intensity: 0.65 },
+    { x: 1200, y: 440, r: 380, color: '#ffc84a', intensity: 0.7 },
+    { x: 700, y: 120, r: 340, color: '#ffc84a', intensity: 0.6 },
+    { x: 700, y: 760, r: 340, color: '#5aa8ff', intensity: 0.6 },
   ],
   exit: { x: 1320, y: 780, r: 46 },
 };
@@ -320,12 +320,12 @@ const area4: LevelData = {
     { x: 700, y: 560, weapon: 'pistol' },
   ],
   lights: [
-    { x: 700, y: 450, r: 520, color: '#ffd76a', intensity: 0.95 },
-    { x: 700, y: 820, r: 340, color: '#8ab4ff', intensity: 0.6 },
-    { x: 160, y: 450, r: 360, color: '#8ab4ff', intensity: 0.55 },
-    { x: 1240, y: 450, r: 360, color: '#8ab4ff', intensity: 0.55 },
-    { x: 300, y: 140, r: 320, color: '#ffd76a', intensity: 0.6 },
-    { x: 1100, y: 140, r: 320, color: '#ffd76a', intensity: 0.6 },
+    { x: 700, y: 450, r: 520, color: '#ffc84a', intensity: 0.95 },
+    { x: 700, y: 820, r: 340, color: '#5aa8ff', intensity: 0.6 },
+    { x: 160, y: 450, r: 360, color: '#5aa8ff', intensity: 0.55 },
+    { x: 1240, y: 450, r: 360, color: '#5aa8ff', intensity: 0.55 },
+    { x: 300, y: 140, r: 320, color: '#ffc84a', intensity: 0.6 },
+    { x: 1100, y: 140, r: 320, color: '#ffc84a', intensity: 0.6 },
   ],
   exit: { x: 700, y: 80, r: 52 },
 };

@@ -79,13 +79,16 @@ export class Effects {
     const r = this.rng;
     switch (fx.kind) {
       case 'muzzle': {
+        // 発砲の瞬間だけ部屋が暖色に照らされる。
+        // 寒色の暗部の中で一瞬だけ暖色が走るのが、
+        // 参考にしている映画の画の一番の見どころ
         this.transientLights.push({
           x: fx.x,
           y: fx.y,
-          r: 90 * fx.power,
-          color: '#ffd9a0',
-          life: 0.06,
-          max: 0.06,
+          r: 190 * fx.power,
+          color: '#ffa040',
+          life: 0.09,
+          max: 0.09,
         });
         this.add({
           kind: 'flash',

@@ -64,6 +64,24 @@ export function doThrow(world: World): void {
 }
 
 /**
+ * 開いたドアの先端が向かう側を求める。
+ *
+ * 描画は蝶番を中心に (横向き ? 0 : PI/2) + dir * PI/2 だけ回すので、
+ *   横向きのドア … dir=+1 で先端は +Y（下）へ
+ *   縦向きのドア … dir=+1 で先端は -X（左）へ
+ * と、軸によって符号の意味が逆になる。
+ * ここを揃えずに書くと、片方の向きだけドアが自分の側へ開く。
+ */
+export function doorSwingAwayFrom(d: Door, fromX: number, fromY: number): 1 | -1 {
+  const r = doorRect(d);
+  const cx = r.x + r.w / 2;
+  const cy = r.y + r.h / 2;
+  const horizontal = Math.abs(Math.cos(d.angle)) > 0.5;
+  if (horizontal) return fromY < cy ? 1 : -1;
+  return fromX < cx ? -1 : 1;
+}
+
+/**
  * ドアキック。企画書 4 章の戦闘フローの起点。
  * ドアを開けるだけでなく「大きな音」と「向こうの敵の転倒」を同時に起こす。
  */
@@ -72,12 +90,12 @@ export function doDoorKick(world: World, d: Door): void {
 
   d.open = true;
   d.swing = 0;
-  // プレイヤーがいる側と反対へ開く
+  // 必ずプレイヤーのいない側へ開く
+  d.swingDir = doorSwingAwayFrom(d, p.x, p.y);
   const r = doorRect(d);
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
-  const horizontal = r.w > r.h;
-  d.swingDir = horizontal ? (p.y < cy ? 1 : -1) : (p.x < cx ? 1 : -1);
+  const horizontal = Math.abs(Math.cos(d.angle)) > 0.5;
   world.markGeometryDirty();
 
   world.events.emitFx('doorKick', cx, cy, p.angle, 1.4);

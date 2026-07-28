@@ -41,8 +41,9 @@ await page.waitForTimeout(1000);
 await shot('01-start');
 
 // ---- エリア 1：ドアへ歩いてぶつかると蹴り開く ----
+// 開始 (80,640) からドアの開口 (y320-420) の高さまで上がってから右へ
 await page.keyboard.down('KeyW');
-await page.waitForTimeout(1500);
+await page.waitForTimeout(1150);
 await page.keyboard.up('KeyW');
 await shot('02-corridor');
 await page.keyboard.down('KeyD');

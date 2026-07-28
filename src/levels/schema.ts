@@ -1,4 +1,4 @@
-/**
+﻿/**
  * レベルデータのスキーマ。
  * この型はそのまま JSON の形。エディタが吐く JSON をコピーして
  * levels/data/*.ts に貼れば追加できる。
@@ -129,6 +129,25 @@ export interface Theme {
   wallEdge: string;
   /** ネオンの加算光の強さ 0..1。0 で完全にフラット */
   neon: number;
+
+  /**
+   * 光の当たっていない場所に掛ける乗算色。
+   *
+   * 黒ではなく色を持たせるのが要点で、映画の暗部は
+   * 深い青や暗い赤に転んでいて、真っ黒にはならない。
+   * ここには「暗部の色」ではなく「白から寄せる先の中間色」を入れる。
+   * 濃い色を入れるとその色相だけが振り切れ、画面が単色に染まる。
+   */
+  shadow: string;
+  /** 影の効き 0..1。0 で完全にフラット、1 で shadow 色そのもの */
+  shadowStrength: number;
+  /** 画面全体に掛ける色調補正。寒色へ寄せてから暖色を少し戻す */
+  gradeCool: string;
+  gradeCoolAmount: number;
+  gradeWarm: string;
+  gradeWarmAmount: number;
+  /** 周辺減光の強さ 0..1 */
+  vignette: number;
   /** テーマの主色（HUD やアクセントに使う） */
   accent: string;
   accent2: string;
@@ -154,12 +173,20 @@ export const THEMES: Record<ThemeId, Theme> = {
     name: 'RED CIRCLE',
     floor: '#2b3a6e',
     floorAlt: '#222d5a',
-    void: '#150f22',
+    void: '#0b0a14',
     wall: '#e6dcc0',
     wallEdge: '#3a2f24',
-    neon: 0.3,
-    accent: '#ff2e88',
-    accent2: '#22e0ff',
+    neon: 0.38,
+    // 暗部は青へ転ばす。赤いネオンとの対比が画の芯になる
+    shadow: '#4e6ec0',
+    shadowStrength: 0.84,
+    gradeCool: '#a8c0e0',
+    gradeCoolAmount: 0.14,
+    gradeWarm: '#ff6a2a',
+    gradeWarmAmount: 0.08,
+    vignette: 0.6,
+    accent: '#ff1f4a',
+    accent2: '#1fa8ff',
     blood: '#e8102e',
     musicRoot: 55,
     musicMood: 'drive',
@@ -169,12 +196,20 @@ export const THEMES: Record<ThemeId, Theme> = {
     name: 'CONTINENTAL',
     floor: '#7a1f2c',
     floorAlt: '#5c1521',
-    void: '#1b1310',
+    void: '#0f0a09',
     wall: '#e8d79a',
     wallEdge: '#4a3520',
-    neon: 0.22,
-    accent: '#f0c04a',
-    accent2: '#c8433f',
+    neon: 0.35,
+    // 暗部は赤褐色へ。金の照明が暖かく浮く
+    shadow: '#8a5a62',
+    shadowStrength: 0.82,
+    gradeCool: '#b0b8cc',
+    gradeCoolAmount: 0.1,
+    gradeWarm: '#ff9a3a',
+    gradeWarmAmount: 0.13,
+    vignette: 0.62,
+    accent: '#ffbe3a',
+    accent2: '#e0523a',
     blood: '#e8102e',
     musicRoot: 41,
     musicMood: 'dread',
@@ -184,13 +219,21 @@ export const THEMES: Record<ThemeId, Theme> = {
     name: 'MUSEUM',
     floor: '#d8dae4',
     floorAlt: '#bfc3d2',
-    void: '#161a26',
+    void: '#0d1018',
     // 白い大理石の上でも壁だと分かるよう、床よりクリーム寄りにする
     wall: '#e8dfc4',
     wallEdge: '#4a4433',
-    neon: 0.25,
-    accent: '#f0c04a',
-    accent2: '#4ec8e8',
+    neon: 0.32,
+    // 暗部は冷たい青。白い大理石が青く沈む
+    shadow: '#5878b0',
+    shadowStrength: 0.76,
+    gradeCool: '#aec2de',
+    gradeCoolAmount: 0.12,
+    gradeWarm: '#ffb04a',
+    gradeWarmAmount: 0.09,
+    vignette: 0.56,
+    accent: '#ffc84a',
+    accent2: '#5aa8ff',
     blood: '#e8102e',
     musicRoot: 49,
     musicMood: 'cold',

@@ -221,15 +221,23 @@ function moveStep(world: World, input: Input, dt: number): void {
   p.vx = damp(p.vx, tx, T.player.accelSmoothing, dt);
   p.vy = damp(p.vy, ty, T.player.accelSmoothing, dt);
 
-  // 閉じたドアへ歩いてぶつかると蹴り開ける（専用キーを持たない）
+  // 閉じたドアへ歩いてぶつかると蹴り開ける（専用キーを持たない）。
+  //
+  // 判定はドアの中心ではなく「ドアの最寄りの点」へ向かっているかで見る。
+  // 中心で見ると、ドアの端に体当たりした時に向きが横向き扱いになり、
+  // 押しているのに開かないという状態が起きる。
   if (p.doorKickCooldown <= 0 && (mv.x !== 0 || mv.y !== 0)) {
     const d = nearestClosedDoorWithin(world, p.radius + T.door.kickRange);
     if (d) {
       const r = doorRect(d);
-      const cx = r.x + r.w / 2;
-      const cy = r.y + r.h / 2;
-      // ドアの方へ向かって進んでいる時だけ
-      if (mv.x * (cx - p.x) + mv.y * (cy - p.y) > 0) {
+      const nx = Math.max(r.x, Math.min(p.x, r.x + r.w));
+      const ny = Math.max(r.y, Math.min(p.y, r.y + r.h));
+      const dx = nx - p.x;
+      const dy = ny - p.y;
+      const len = Math.hypot(dx, dy);
+      // 真横に歩いているだけでは開かない程度に留める
+      const facing = len < 1e-4 ? 1 : (mv.x * dx + mv.y * dy) / len;
+      if (facing > T.door.kickFacing) {
         doDoorKick(world, d);
         p.doorKickCooldown = T.door.kickCooldown;
       }

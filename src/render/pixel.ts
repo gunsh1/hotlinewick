@@ -230,6 +230,31 @@ export class PixelBuf {
   }
 
   /**
+   * 縁を指定した色へ寄せる。
+   *
+   * 明るさを上下させる rimLight と違い、色相ごと引っ張る。
+   * 上端を暖色、下端を寒色に振ると、部屋の色が何であっても
+   * 人物に映画的な二色の陰影が乗る。
+   */
+  rimTint(lx: number, ly: number, color: string, amount: number): void {
+    const [tr, tg, tb] = hexToRgb(color);
+    const snapshot = new Uint8ClampedArray(this.data);
+    const op = (x: number, y: number): boolean =>
+      x >= 0 && y >= 0 && x < this.w && y < this.h && snapshot[(y * this.w + x) * 4 + 3] > 0;
+
+    for (let y = 0; y < this.h; y++) {
+      for (let x = 0; x < this.w; x++) {
+        if (!op(x, y)) continue;
+        if (op(x + lx, y + ly)) continue;
+        const p = this.i(x, y);
+        this.data[p] = this.data[p] + (tr - this.data[p]) * amount;
+        this.data[p + 1] = this.data[p + 1] + (tg - this.data[p + 1]) * amount;
+        this.data[p + 2] = this.data[p + 2] + (tb - this.data[p + 2]) * amount;
+      }
+    }
+  }
+
+  /**
    * シルエットをずらした位置に落とし影として敷く。
    * 既に何か描かれている場所は塗らないので、輪郭より外側にだけ影が出る。
    * これがあるとキャラクターが床の上に立って見え、

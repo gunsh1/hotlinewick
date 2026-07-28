@@ -1,4 +1,4 @@
-/**
+﻿/**
  * ミッション 2：地下施設
  * 緑と琥珀の工業照明、狭い通路と多数のドア。
  *
@@ -88,11 +88,11 @@ const area1: LevelData = {
     { x: 980, y: 620, weapon: 'smg' },
   ],
   lights: [
-    { x: 120, y: 400, r: 260, color: '#3dff9e', intensity: 0.55 },
-    { x: 420, y: 400, r: 340, color: '#ffa62e', intensity: 0.7, flicker: 1.6 },
-    { x: 900, y: 140, r: 340, color: '#3dff9e', intensity: 0.6 },
-    { x: 860, y: 640, r: 320, color: '#ffa62e', intensity: 0.5 },
-    { x: 1180, y: 300, r: 300, color: '#3dff9e', intensity: 0.5, flicker: 2.2 },
+    { x: 120, y: 400, r: 260, color: '#ffbe3a', intensity: 0.55 },
+    { x: 420, y: 400, r: 340, color: '#ff7a2a', intensity: 0.7, flicker: 1.6 },
+    { x: 900, y: 140, r: 340, color: '#ffbe3a', intensity: 0.6 },
+    { x: 860, y: 640, r: 320, color: '#ff7a2a', intensity: 0.5 },
+    { x: 1180, y: 300, r: 300, color: '#ffbe3a', intensity: 0.5, flicker: 2.2 },
   ],
   exit: { x: 1200, y: 720, r: 44 },
 };
@@ -180,12 +180,12 @@ const area2: LevelData = {
     { x: 520, y: 800, weapon: 'knife' },
   ],
   lights: [
-    { x: 90, y: 500, r: 280, color: '#3dff9e', intensity: 0.5 },
-    { x: 340, y: 320, r: 320, color: '#ffa62e', intensity: 0.6, flicker: 1.9 },
-    { x: 720, y: 240, r: 320, color: '#3dff9e', intensity: 0.55 },
-    { x: 1040, y: 260, r: 340, color: '#ffa62e', intensity: 0.6 },
-    { x: 640, y: 760, r: 320, color: '#3dff9e', intensity: 0.5 },
-    { x: 1120, y: 700, r: 320, color: '#ffa62e', intensity: 0.55, flicker: 1.2 },
+    { x: 90, y: 500, r: 280, color: '#ffbe3a', intensity: 0.5 },
+    { x: 340, y: 320, r: 320, color: '#ff7a2a', intensity: 0.6, flicker: 1.9 },
+    { x: 720, y: 240, r: 320, color: '#ffbe3a', intensity: 0.55 },
+    { x: 1040, y: 260, r: 340, color: '#ff7a2a', intensity: 0.6 },
+    { x: 640, y: 760, r: 320, color: '#ffbe3a', intensity: 0.5 },
+    { x: 1120, y: 700, r: 320, color: '#ff7a2a', intensity: 0.55, flicker: 1.2 },
   ],
   exit: { x: 1300, y: 780, r: 44 },
 };
@@ -251,11 +251,11 @@ const area3: LevelData = {
     { x: 1240, y: 440, weapon: 'rifle' },
   ],
   lights: [
-    { x: 140, y: 440, r: 300, color: '#3dff9e', intensity: 0.5 },
-    { x: 700, y: 130, r: 420, color: '#ffa62e', intensity: 0.7, flicker: 2.4 },
-    { x: 700, y: 750, r: 420, color: '#3dff9e', intensity: 0.6 },
-    { x: 700, y: 430, r: 300, color: '#ff4a2e', intensity: 0.55, flicker: 3.2 },
-    { x: 1200, y: 440, r: 380, color: '#ffa62e', intensity: 0.6 },
+    { x: 140, y: 440, r: 300, color: '#ffbe3a', intensity: 0.5 },
+    { x: 700, y: 130, r: 420, color: '#ff7a2a', intensity: 0.7, flicker: 2.4 },
+    { x: 700, y: 750, r: 420, color: '#ffbe3a', intensity: 0.6 },
+    { x: 700, y: 430, r: 300, color: '#ff2a3a', intensity: 0.55, flicker: 3.2 },
+    { x: 1200, y: 440, r: 380, color: '#ff7a2a', intensity: 0.6 },
   ],
   exit: { x: 1230, y: 800, r: 46 },
 };
@@ -327,11 +327,11 @@ const area4: LevelData = {
     { x: 1240, y: 120, weapon: 'smg' },
   ],
   lights: [
-    { x: 160, y: 400, r: 300, color: '#3dff9e', intensity: 0.5 },
-    { x: 480, y: 400, r: 340, color: '#ffa62e', intensity: 0.6 },
-    { x: 900, y: 220, r: 380, color: '#3dff9e', intensity: 0.65 },
-    { x: 900, y: 600, r: 380, color: '#ffa62e', intensity: 0.6, flicker: 1.5 },
-    { x: 1290, y: 400, r: 320, color: '#ff4a2e', intensity: 0.6, flicker: 2.8 },
+    { x: 160, y: 400, r: 300, color: '#ffbe3a', intensity: 0.5 },
+    { x: 480, y: 400, r: 340, color: '#ff7a2a', intensity: 0.6 },
+    { x: 900, y: 220, r: 380, color: '#ffbe3a', intensity: 0.65 },
+    { x: 900, y: 600, r: 380, color: '#ff7a2a', intensity: 0.6, flicker: 1.5 },
+    { x: 1290, y: 400, r: 320, color: '#ff2a3a', intensity: 0.6, flicker: 2.8 },
   ],
   exit: { x: 1320, y: 740, r: 46 },
 };

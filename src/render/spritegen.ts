@@ -19,6 +19,9 @@ export const SPRITE = 44;
 const C = SPRITE / 2;
 
 const OUTLINE = '#0a0812';
+/** 上端に乗せる暖色の縁光と、下端に乗せる寒色の落ち */
+const WARM_RIM = '#ffcf8a';
+const COOL_RIM = '#3f5f9e';
 
 export function dirIndex(angle: number): number {
   const t = angle / (Math.PI * 2);
@@ -410,6 +413,10 @@ function drawBody(buf: PixelBuf, kind: CharKind, variant: CharVariant, a: number
   buf.outline(OUTLINE);
   buf.rimLight(0, -1, 1.3);
   buf.rimLight(0, 1, 0.78);
+  // 上端に暖色の縁光、下端に寒色の落ち。
+  // 部屋の色が青でも赤でも、人物には必ず二色の陰影が乗る
+  buf.rimTint(0, -1, WARM_RIM, 0.42);
+  buf.rimTint(0, 1, COOL_RIM, 0.34);
   buf.dropShadow(1, 2, 120);
   buf.dropShadow(1, 2, 70);
 }

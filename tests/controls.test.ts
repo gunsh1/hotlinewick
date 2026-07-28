@@ -10,8 +10,31 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { World } from '../src/world/world';
 import { createEnemy, createPickup, createPlayer, makeWeapon } from '../src/entities/factory';
 import { resolveAction, resolveAttack, resolveInteract } from '../src/systems/interact';
+import { doDoorKick, doorSwingAwayFrom } from '../src/systems/actions';
+import { updatePlayer } from '../src/systems/player';
 import { setDifficulty } from '../src/config/difficulty';
 import { T } from '../src/config/tuning';
+import type { Door } from '../src/world/types';
+import type { Input } from '../src/core/input';
+
+/** Input の最小スタブ */
+function stubInput(opts: { held?: string[]; pressed?: string[]; move?: { x: number; y: number } } = {}): Input {
+  const held = new Set(opts.held ?? []);
+  const pressed = new Set(opts.pressed ?? []);
+  return {
+    cursorX: 0,
+    cursorY: 0,
+    locked: false,
+    lockFailed: true,
+    sensitivity: 1,
+    beginFrame: () => undefined,
+    isDown: (a: string) => held.has(a),
+    wasPressed: (a: string) => pressed.has(a),
+    wasReleased: () => false,
+    moveVector: () => opts.move ?? { x: 0, y: 0 },
+    dispose: () => undefined,
+  } as unknown as Input;
+}
 
 function makeWorld(): World {
   const w = new World();
@@ -164,5 +187,133 @@ describe('ドアキックは歩いてぶつかると発動する', () => {
   it('専用キーを持たないので、判定距離は体に触れる程度に短い', () => {
     // ボタンで撃つ設計ではないため、遠くから誤爆しないことが重要
     expect(T.door.kickRange).toBeLessThan(T.gunfu.range);
+  });
+
+  /** 縦向きのドアの左側にプレイヤーを置き、指定方向へ歩かせる */
+  function walkAt(dirX: number, dirY: number, offsetY = 0): World {
+    const w = makeWorld();
+    const d: Door = {
+      id: 1,
+      x: 200,
+      y: 160,
+      angle: Math.PI / 2,
+      length: 100,
+      open: false,
+      swing: 0,
+      swingDir: 1,
+      alive: true,
+    };
+    w.doors.push(d);
+    w.markGeometryDirty();
+    w.player.x = 200 - w.player.radius - T.door.kickRange + 2;
+    w.player.y = 210 + offsetY;
+
+    const input = stubInput({ move: { x: dirX, y: dirY } });
+    updatePlayer(w, input, 1 / 60, w.player.x + 100, w.player.y);
+    return w;
+  }
+
+  it('ドアの方へ歩けば開く', () => {
+    expect(walkAt(1, 0).doors[0].open).toBe(true);
+  });
+
+  it('斜めからぶつかっても開く', () => {
+    // 中心からずれた位置に斜めで当たるのが実際に一番多い入り方
+    expect(walkAt(0.7, 0.7, -30).doors[0].open).toBe(true);
+  });
+
+  it('ドアの端に当たっても開く', () => {
+    expect(walkAt(1, 0, 44).doors[0].open).toBe(true);
+  });
+
+  it('真横に歩いているだけでは開かない', () => {
+    expect(walkAt(0, 1).doors[0].open).toBe(false);
+  });
+
+  it('ドアから離れる方向なら開かない', () => {
+    expect(walkAt(-1, 0).doors[0].open).toBe(false);
+  });
+
+  it('止まっていれば開かない', () => {
+    expect(walkAt(0, 0).doors[0].open).toBe(false);
+  });
+});
+
+/**
+ * ドアは必ずプレイヤーのいない側へ開く。
+ * 描画の回転が横向きと縦向きで符号の意味が逆になるため、
+ * 片方だけ自分の側へ開くという間違いが起きやすい。
+ */
+describe('ドアは自分のいない側へ開く', () => {
+  function tipSide(d: Door): { x: number; y: number } {
+    const horizontal = Math.abs(Math.cos(d.angle)) > 0.5;
+    const a = (horizontal ? 0 : Math.PI / 2) + d.swingDir * (Math.PI / 2);
+    return { x: d.x + Math.cos(a) * d.length, y: d.y + Math.sin(a) * d.length };
+  }
+
+  function makeDoor(dir: 'h' | 'v'): Door {
+    return {
+      id: 1,
+      x: 200,
+      y: 200,
+      angle: dir === 'h' ? 0 : Math.PI / 2,
+      length: 100,
+      open: false,
+      swing: 0,
+      swingDir: 1,
+      alive: true,
+    };
+  }
+
+  it('横向きのドア：上から来たら下へ開く', () => {
+    const d = makeDoor('h');
+    d.swingDir = doorSwingAwayFrom(d, 250, 120);
+    expect(tipSide(d).y).toBeGreaterThan(d.y);
+  });
+
+  it('横向きのドア：下から来たら上へ開く', () => {
+    const d = makeDoor('h');
+    d.swingDir = doorSwingAwayFrom(d, 250, 280);
+    expect(tipSide(d).y).toBeLessThan(d.y);
+  });
+
+  it('縦向きのドア：左から来たら右へ開く', () => {
+    const d = makeDoor('v');
+    d.swingDir = doorSwingAwayFrom(d, 120, 250);
+    expect(tipSide(d).x).toBeGreaterThan(d.x);
+  });
+
+  it('縦向きのドア：右から来たら左へ開く', () => {
+    const d = makeDoor('v');
+    d.swingDir = doorSwingAwayFrom(d, 280, 250);
+    expect(tipSide(d).x).toBeLessThan(d.x);
+  });
+
+  it('実際に蹴ってもプレイヤー側へは開かない', () => {
+    for (const dir of ['h', 'v'] as const) {
+      for (const [px, py] of [
+        [250, 120],
+        [250, 280],
+        [120, 250],
+        [280, 250],
+      ]) {
+        const w = makeWorld();
+        w.player.x = px;
+        w.player.y = py;
+        const d = makeDoor(dir);
+        w.doors.push(d);
+        w.markGeometryDirty();
+        doDoorKick(w, d);
+
+        const tip = tipSide(d);
+        const horizontal = dir === 'h';
+        const playerSide = horizontal ? Math.sign(py - d.y) : Math.sign(px - d.x);
+        const tipSideSign = horizontal ? Math.sign(tip.y - d.y) : Math.sign(tip.x - d.x);
+        expect(
+          tipSideSign,
+          `${dir} のドアがプレイヤー (${px},${py}) の側へ開いた`,
+        ).not.toBe(playerSide);
+      }
+    }
   });
 });
