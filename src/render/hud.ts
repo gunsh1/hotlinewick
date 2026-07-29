@@ -314,8 +314,11 @@ const HELP_LINES: [string, string][] = [
 ];
 
 function drawHelp(ctx: CanvasRenderingContext2D, W: number, H: number, theme: Theme): void {
-  const bw = 320;
-  const bh = HELP_LINES.length * 13 + 28;
+  const bw = Math.min(W - 20, 320);
+  // 行数が固定なので、行間の方を画面に合わせて縮める。
+  // 決め打ちにすると、内部解像度を変えた途端に上下がはみ出す
+  const lh = Math.max(9, Math.min(13, Math.floor((H - 42) / HELP_LINES.length)));
+  const bh = Math.min(H - 12, HELP_LINES.length * lh + 26);
   const x = Math.round(W / 2 - bw / 2);
   const y = Math.round(H / 2 - bh / 2);
 
@@ -327,10 +330,11 @@ function drawHelp(ctx: CanvasRenderingContext2D, W: number, H: number, theme: Th
   ctx.fillRect(x, y, 1, bh);
   ctx.fillRect(x + bw - 1, y, 1, bh);
 
-  drawJpText(ctx, 'ポーズ ― クリックで再開', x + 8, y + 6, theme.accent, 12);
+  drawJpText(ctx, 'ポーズ ― クリックで再開', x + 8, y + 5, theme.accent, 11);
   HELP_LINES.forEach(([k, v], i) => {
     if (!k) return;
-    drawJpText(ctx, k, x + 8, y + 24 + i * 13, TEXT, 10);
-    drawJpText(ctx, v, x + bw - 8 - jpTextWidth(v, 10), y + 24 + i * 13, '#9fe8d8', 10);
+    const ly = y + 22 + i * lh;
+    drawJpText(ctx, k, x + 8, ly, TEXT, 10);
+    drawJpText(ctx, v, x + bw - 8 - jpTextWidth(v, 10), ly, '#9fe8d8', 10);
   });
 }
