@@ -363,7 +363,80 @@ export function pickupSprite(id: string, dir: number): HTMLCanvasElement {
 
 // ---------------------------------------------------------------- キャラクター
 
-export type CharVariant = 'idle' | 'guard' | 'down' | 'corpse';
+export type CharVariant =
+  | 'idle'
+  | 'walk'
+  | 'shoot'
+  | 'melee'
+  | 'reload'
+  | 'guard'
+  | 'down'
+  | 'crawl'
+  | 'corpse';
+
+/**
+ * 各姿勢のコマ数。
+ *
+ * 真上から見た人体で動きを出せる場所は限られている。
+ * 使えるのは肩の回り込み・腕の前後・体の左右の揺れ・前後のずれの 4 つで、
+ * 脚はほとんど胴に隠れる。だから足を細かく作るより、
+ * **肩と腕を大きく振る**ほうが動いて見える。
+ */
+export const VARIANT_FRAMES: Record<CharVariant, number> = {
+  idle: 2,
+  walk: 4,
+  shoot: 2,
+  melee: 3,
+  reload: 2,
+  guard: 1,
+  down: 1,
+  crawl: 2,
+  corpse: 1,
+};
+
+interface Pose {
+  /** 腕と脚の前後の振り。左右で符号が反転する */
+  swing: number;
+  /** 体の左右の揺れ */
+  sway: number;
+  /** 体の前後のずれ。反動で後ろ、打ち込みで前 */
+  lunge: number;
+  /** 両腕を前へ出す量 */
+  reach: number;
+  /** 近接の振りの角度。0 で正面 */
+  arc: number;
+}
+
+const REST: Pose = { swing: 0, sway: 0, lunge: 0, reach: 0, arc: 0 };
+
+function poseOf(variant: CharVariant, frame: number): Pose {
+  switch (variant) {
+    case 'walk': {
+      // 0 → 中 → 逆 → 中。3 コマ目を挟まないと、左右が入れ替わる瞬間に飛ぶ
+      const s = [1, 0, -1, 0][frame & 3];
+      return { ...REST, swing: s * 2.6, sway: s * 0.9 };
+    }
+    case 'idle':
+      // 立っているだけでも僅かに揺らす。完全な静止は死体に見える
+      return { ...REST, sway: frame === 1 ? 0.5 : 0, lunge: frame === 1 ? -0.3 : 0 };
+    case 'shoot':
+      return { ...REST, lunge: frame === 0 ? -2.4 : -0.9, reach: frame === 0 ? 1.8 : 1 };
+    case 'melee': {
+      // 振りかぶり → 打ち込み → 流れ
+      const arc = [-1.0, 0.55, 1.05][frame % 3];
+      return { ...REST, arc, lunge: frame === 1 ? 2.2 : -0.5, reach: frame === 1 ? 3 : 0 };
+    }
+    case 'reload':
+      // 銃を体の中心へ引き寄せる。撃てないことが姿勢で分かる
+      return { ...REST, reach: -3, sway: frame === 1 ? 0.6 : 0 };
+    case 'crawl': {
+      const s = frame === 0 ? 1 : -1;
+      return { ...REST, swing: s * 2.2, sway: s * 0.8 };
+    }
+    default:
+      return REST;
+  }
+}
 
 /**
  * 会話に立つ人物の色。上から見ると顔が見えないので、
@@ -468,21 +541,44 @@ function drawBody(
   variant: CharVariant,
   a: number,
   outfit: string,
+  frame = 0,
 ): void {
   if (kind === 'dog') {
     drawDogBody(buf, variant, a);
     return;
   }
   const p = paletteFor(kind, outfit);
+  const pose = poseOf(variant, frame);
   const fx = Math.cos(a);
   const fy = Math.sin(a);
   const rx = -fy;
   const ry = fx;
 
+  // 体全体のずれ。ここに入れておけば、以下の at() を使う全部が一緒に動く
   const at = (fwd: number, side: number): [number, number] => [
-    C + fx * fwd + rx * side,
-    C + fy * fwd + ry * side,
+    C + fx * (fwd + pose.lunge) + rx * (side + pose.sway),
+    C + fy * (fwd + pose.lunge) + ry * (side + pose.sway),
   ];
+
+  if (variant === 'crawl') {
+    // 這っている。倒れた形のまま、腕だけを交互に前へ出す
+    const [bx, by] = at(-1, 0);
+    buf.ellipse(bx, by, 9, 5.5, a, p.coatDark);
+    const [hx, hy] = at(7, 1);
+    buf.circle(hx, hy, 3.6, p.hair);
+    const [a1x, a1y] = at(5 + pose.swing, 6);
+    const [a2x, a2y] = at(3 - pose.swing, -6);
+    buf.oriented(a1x, a1y, 5, 1.6, a + 0.5, p.coat);
+    buf.oriented(a2x, a2y, 5, 1.6, a - 0.6, p.coat);
+    const [l1x, l1y] = at(-9, 3);
+    const [l2x, l2y] = at(-9.5, -3);
+    buf.oriented(l1x, l1y, 4.5, 1.8, a + 0.25, p.coatDark);
+    buf.oriented(l2x, l2y, 4.5, 1.8, a - 0.3, p.coatDark);
+    buf.outline(OUTLINE);
+    buf.rimLight(0, -1, 1.2);
+    buf.dropShadow(1, 1, 70);
+    return;
+  }
 
   if (variant === 'down' || variant === 'corpse') {
     // 倒れている：手足を投げ出した平たいシルエット
@@ -508,21 +604,24 @@ function drawBody(
 
   // ---- 立ち姿 ----
 
-  // 脚（胴の後ろから僅かに覗く）
+  // 脚（胴の後ろから僅かに覗く）。歩くと前後に入れ替わる
   {
-    const [x1, y1] = at(-6, 3);
-    const [x2, y2] = at(-6, -3);
+    const [x1, y1] = at(-6 + pose.swing, 3);
+    const [x2, y2] = at(-6 - pose.swing, -3);
     buf.ellipse(x1, y1, 3, 2.2, a, p.coatDark);
     buf.ellipse(x2, y2, 3, 2.2, a, p.coatDark);
   }
 
-  // 腕。ガード中は前で構える
-  const armFwd = variant === 'guard' ? 6 : 5;
+  // 腕。ガード中は前で構える。近接の振りでは片腕が弧を描く
+  const armFwd = (variant === 'guard' ? 6 : 5) + pose.reach;
   const armSide = variant === 'guard' ? 3.5 : 5.5;
   {
-    const [x1, y1] = at(armFwd, armSide);
-    const [x2, y2] = at(armFwd - 1, -armSide);
-    buf.oriented(x1, y1, 4, 1.7, a + (variant === 'guard' ? -0.35 : -0.2), p.coat);
+    // 振り腕（利き手側）。arc が 0 でなければ前方へ回り込む
+    const swingFwd = armFwd + Math.cos(pose.arc) * (pose.arc !== 0 ? 4 : 0) + pose.swing;
+    const swingSide = armSide + Math.sin(pose.arc) * (pose.arc !== 0 ? 5 : 0);
+    const [x1, y1] = at(swingFwd, swingSide);
+    const [x2, y2] = at(armFwd - 1 - pose.swing, -armSide);
+    buf.oriented(x1, y1, 4, 1.7, a + (variant === 'guard' ? -0.35 : -0.2) + pose.arc * 0.6, p.coat);
     buf.oriented(x2, y2, 3.6, 1.7, a + (variant === 'guard' ? 0.4 : 0.25), p.coat);
   }
 
@@ -532,10 +631,10 @@ function drawBody(
     buf.ellipse(x, y, 6.2, 7.2, a, p.coat);
   }
 
-  // 肩
+  // 肩。歩くと前後に回り込む。真上から見て一番よく動く場所がここ
   {
-    const [x1, y1] = at(1, 6);
-    const [x2, y2] = at(1, -6);
+    const [x1, y1] = at(1 + pose.swing * 0.8, 6);
+    const [x2, y2] = at(1 - pose.swing * 0.8, -6);
     buf.circle(x1, y1, 3.4, p.coatLight);
     buf.circle(x2, y2, 3.4, p.coatLight);
   }
@@ -645,16 +744,38 @@ export function charSprite(
   variant: CharVariant,
   dir: number,
   outfit = 'suit',
+  frame = 0,
 ): HTMLCanvasElement {
-  const key = `${kind}|${variant}|${dir}|${outfit}`;
+  const f = frame % VARIANT_FRAMES[variant];
+  const key = `${kind}|${variant}|${dir}|${outfit}|${f}`;
   const hit = charCache.get(key);
   if (hit) return hit;
 
   const buf = new PixelBuf(SPRITE, SPRITE);
-  drawBody(buf, kind, variant, dirAngle(dir), outfit);
+  drawBody(buf, kind, variant, dirAngle(dir), outfit, f);
   const c = buf.toCanvas();
   charCache.set(key, c);
   return c;
+}
+
+/**
+ * 武器の描画位置のずれ。
+ *
+ * 体は姿勢をスプライトに焼き込んであるが、武器は別のスプライトなので、
+ * 同じずれを外から掛けてやらないと、体だけが反動で下がって銃が置き去りになる。
+ */
+export function weaponOffset(
+  variant: CharVariant,
+  frame: number,
+  angle: number,
+): [number, number] {
+  const pose = poseOf(variant, frame % VARIANT_FRAMES[variant]);
+  const fwd = pose.lunge + pose.reach;
+  const side = pose.sway + Math.sin(pose.arc) * (pose.arc !== 0 ? 5 : 0);
+  return [
+    Math.cos(angle) * fwd - Math.sin(angle) * side,
+    Math.sin(angle) * fwd + Math.cos(angle) * side,
+  ];
 }
 
 /** 会話用に立っている人物のスプライト。誰であっても市民の体で描く */
@@ -746,14 +867,19 @@ export function talkSprite(): HTMLCanvasElement {
 /** 起動時に全部焼いておく。初回描画のカクつきを避ける */
 export function warmupSprites(): void {
   const kinds: CharKind[] = ['player', 'pistol', 'melee', 'shotgun', 'smg', 'heavy', 'rifle'];
+  // 歩きと立ちは必ず出るので先に焼く。撃つ・殴る・リロードは
+  // 初めてその行動が出た時に一度だけ焼かれる（1 枚 1ms 程度なので詰まらない）
   for (let d = 0; d < DIRS; d++) {
     for (const k of kinds) {
-      charSprite(k, 'idle', d);
+      for (let f = 0; f < VARIANT_FRAMES.idle; f++) charSprite(k, 'idle', d, 'suit', f);
+      for (let f = 0; f < VARIANT_FRAMES.walk; f++) charSprite(k, 'walk', d, 'suit', f);
       charSprite(k, 'down', d);
+      charSprite(k, 'corpse', d);
     }
     charSprite('player', 'guard', d);
     charSprite('dog', 'idle', d);
     charSprite('civilian', 'idle', d);
+    charSprite('civilian', 'corpse', d);
     for (const id of [
       'pistol',
       'silenced',

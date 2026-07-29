@@ -9,7 +9,6 @@
  */
 
 import type { LevelData } from '../schema';
-import { CARDS } from '../../story/chapters';
 import { box, hWall, vWall } from './helpers';
 
 const F = {
@@ -33,7 +32,6 @@ const a1: LevelData = {
   // 何も持っていない。ここだけ素手で始まる
   startWeapon: 'fists',
   playerState: { wounded: true, noSuit: true, outfit: 'bloody' },
-  card: CARDS.m6,
   introDialogue: 'm6a1_intro',
   // 追う側の音。上物を持たず、低音だけが休まず刻む
   music: 'hunt',

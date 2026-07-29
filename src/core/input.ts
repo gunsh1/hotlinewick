@@ -68,6 +68,9 @@ const KEY_MAP: Record<string, ActionName> = {
   Backspace: 'restart',
   Escape: 'pause',
   F1: 'debug',
+  // 右 Alt。F1 は環境によってブラウザ側に取られるので、
+  // 手が離れない位置にもうひとつ用意しておく
+  AltRight: 'debug',
   F2: 'editor',
 };
 

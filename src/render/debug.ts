@@ -29,6 +29,7 @@ import {
 import type { Camera } from './camera';
 import { hearStrength } from '../systems/sound';
 import { drawText, FONT_H } from './font';
+import { music } from '../audio/music';
 
 interface SoundEcho {
   x: number;
@@ -170,25 +171,38 @@ export function drawDebugPanel(
   locked: boolean,
 ): void {
   const p = world.player;
+  let alerted = 0;
+  let crawling = 0;
+  for (const e of world.enemies) {
+    if (!e.alive) continue;
+    if (e.state === 'combat') alerted++;
+    if (e.crawling) crawling++;
+  }
   const lines = [
     `FPS      ${fps.toFixed(0)}`,
-    `ENTITIES ${world.enemies.length}E ${world.bullets.length}B ${world.pickups.length}P`,
-    `TIME     ${world.time.toFixed(1)}S`,
-    `AIM      ${locked ? 'LOCKED' : 'CURSOR'}`,
+    `SCENE    ${world.kind}${world.noKilling ? ' NO-KILL' : ''}`,
+    `MUSIC    ${music.mood} I${music.intensity.toFixed(2)}`,
+    `ENTITIES ${world.enemies.length}E ${world.bullets.length}B ${world.pickups.length}P ${world.actors.length}A`,
+    `AI       ${world.aliveEnemies()}/${world.enemies.length} HOT${alerted} CRL${crawling}`,
+    `TIME     ${world.time.toFixed(1)}S SND${world.soundMul}`,
+    `AIM      ${locked ? 'LOCKED' : 'CURSOR'}${world.looking ? ' LOOK' : ''}`,
     ``,
     `LMB      ${attackLabel(resolveAttack(world))}`,
     `RMB      ${interactLabel(resolveInteract(world))}`,
     `SPACE    ${actionLabel(resolveAction(world))}`,
     ``,
     `WEAPON   ${p.weapon.id} ${p.weapon.ammo}/${p.weapon.spareMags}MAG`,
-    `SUIT     ${p.suitIntegrity.toFixed(0)}/${p.suitMax.toFixed(0)} ${p.suitBroken ? 'BROKEN' : p.guarding ? 'GUARD' : ''}`,
+    `STOWED   ${p.stowed.id} (SLOT${p.slot + 1})`,
+    `SUIT     ${p.suitIntegrity.toFixed(0)}/${p.suitMax.toFixed(0)} ${p.noSuit ? 'NONE' : p.suitBroken ? 'BRK' : p.guarding ? 'GRD' : ''}`,
+    `STATE    ${p.wounded ? 'WOUNDED ' : ''}${p.outfit}`,
+    `ANIM     T${p.animT.toFixed(0)} RECOIL${p.recoil.toFixed(2)}`,
     `RECOVERY ${p.recovery.toFixed(2)} ${p.action}`,
-    `RMB HELD ${p.interactHeld.toFixed(2)}${p.interactConsumed ? ' USED' : ''}`,
+    `FINISH   ${p.finishId ? `ID${p.finishId} x${p.finishHits}` : '-'}`,
     `SHIELD   ${p.shieldId ? `ID${p.shieldId} ${p.shieldTimer.toFixed(1)}S HP${p.shieldHp}` : '-'}`,
-    `COMBO    ${world.combo} (MAX ${world.maxCombo})`,
+    `COMBO    ${world.combo}/${world.maxCombo} ${world.score}PTS`,
   ];
 
-  const w = 148;
+  const w = 168;
   const h = lines.length * (FONT_H + 2) + 8;
   const x = cam.viewW - w - 5;
   const y = cam.viewH - h - 5;

@@ -34,7 +34,6 @@ export interface HudInfo {
   areaCount: number;
   missionName: string;
   difficultyName: string;
-  showHelp: boolean;
   /** ポインタロックが外れている（クリックを促す） */
   needsClick: boolean;
   retries: number;
@@ -210,8 +209,6 @@ export function drawHud(
     drawText(ctx, 'ESC RELEASES THE MOUSE', W / 2, H / 2 + 1, DIM, 1, 'center');
   }
 
-  if (info.showHelp) drawHelp(ctx, W, H, theme);
-
   ctx.restore();
 }
 
@@ -281,52 +278,4 @@ function paintEdge(ctx: CanvasRenderingContext2D, W: number, H: number, color: s
   g.addColorStop(1, color);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
-}
-
-const HELP_LINES: [string, string][] = [
-  ['移動', 'WASD'],
-  ['照準', 'マウス'],
-  ['殴る / 振る / 撃つ / 話す', '左クリック'],
-  ['問い詰める / 奪う / 拾う / 投げる', '右クリック'],
-  ['落とす', '右クリック長押し'],
-  ['とどめ / 人間盾', 'SPACE'],
-  ['武器の持ち替え', '1 / 2'],
-  ['ドアキック', 'ドアに歩いてぶつかる'],
-  ['遠くを見る / 会話を飛ばす', 'SHIFT'],
-  ['ポーズ', 'ESC'],
-  ['', ''],
-  ['リロード', 'R / E'],
-  ['スーツガード', 'Q 長押し'],
-  ['ロビーのサービス', 'E'],
-  ['やり直す', 'BACKSPACE'],
-  ['', ''],
-  ['デバッグ / エディタ', 'F1 / F2'],
-  ['難易度 / 音', 'F3 / F4'],
-  ['前後のエリア / タイトル', '[  ]  /  F5'],
-];
-
-function drawHelp(ctx: CanvasRenderingContext2D, W: number, H: number, theme: Theme): void {
-  const bw = Math.min(W - 20, 320);
-  // 行数が固定なので、行間の方を画面に合わせて縮める。
-  // 決め打ちにすると、内部解像度を変えた途端に上下がはみ出す
-  const lh = Math.max(9, Math.min(13, Math.floor((H - 42) / HELP_LINES.length)));
-  const bh = Math.min(H - 12, HELP_LINES.length * lh + 26);
-  const x = Math.round(W / 2 - bw / 2);
-  const y = Math.round(H / 2 - bh / 2);
-
-  ctx.fillStyle = 'rgba(0,0,0,0.95)';
-  ctx.fillRect(x, y, bw, bh);
-  ctx.fillStyle = theme.accent;
-  ctx.fillRect(x, y, bw, 1);
-  ctx.fillRect(x, y + bh - 1, bw, 1);
-  ctx.fillRect(x, y, 1, bh);
-  ctx.fillRect(x + bw - 1, y, 1, bh);
-
-  drawJpText(ctx, 'ポーズ ― クリックで再開', x + 8, y + 5, theme.accent, 11);
-  HELP_LINES.forEach(([k, v], i) => {
-    if (!k) return;
-    const ly = y + 22 + i * lh;
-    drawJpText(ctx, k, x + 8, ly, TEXT, 10);
-    drawJpText(ctx, v, x + bw - 8 - jpTextWidth(v, 10), ly, '#9fe8d8', 10);
-  });
 }

@@ -11,7 +11,6 @@
  */
 
 import type { LevelData } from '../schema';
-import { CARDS } from '../../story/chapters';
 import { box, hWall, vWall } from './helpers';
 
 const F = {
@@ -40,7 +39,6 @@ const a1: LevelData = {
   start: { x: 100, y: 660, angle: -45 },
   startWeapon: 'pistol',
   playerState: { outfit: 'suit' },
-  card: CARDS.m2,
   introDialogue: 'm2a1_intro',
   // 自宅と同じテーマだが、ここからは撃ち合いになる。
   // 打楽器の無い曲のままだと、戦っていることが耳に伝わらない

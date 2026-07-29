@@ -16,10 +16,21 @@ export interface Shooter {
   id: number;
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   angle: number;
   weapon: WeaponInstance;
   fireCooldown: number;
   reloadTimer: number;
+  /**
+   * 歩行アニメの位相。**時間ではなく進んだ距離**で進める。
+   * 時間で回すと、遅い敵も速いプレイヤーも同じ速さで足を動かすことになり、
+   * 立ち止まっているのに歩いて見える。距離で回せば、
+   * 速く動くものは自然に速く、止まれば止まる。
+   */
+  animT: number;
+  /** 撃った直後の反動。腕と銃が後ろへ引ける残り時間 */
+  recoil: number;
 }
 
 /** 銃口の位置。壁に埋まっている場合は本体中心から撃つ */
@@ -70,6 +81,8 @@ export function tryFire(world: World, s: Shooter, fromPlayer: boolean): boolean 
   }
 
   s.fireCooldown = def.fireInterval * intervalMul;
+  // 反動。連射が速い武器では次弾が来るまでに戻りきらず、腕が震え続ける
+  s.recoil = Math.min(0.16, 0.06 + def.recoil * 0.012);
 
   world.events.emitFx('muzzle', m.x, m.y, s.angle, def.pellets > 1 ? 1.5 : 1);
   world.events.emitFx('casing', s.x, s.y, s.angle, 1);
@@ -100,6 +113,9 @@ export function startReload(s: Shooter): boolean {
 /** 毎フレーム呼ぶ。リロード完了とクールダウンの消化 */
 export function updateShooter(s: Shooter, dt: number): void {
   if (s.fireCooldown > 0) s.fireCooldown = Math.max(0, s.fireCooldown - dt);
+  if (s.recoil > 0) s.recoil = Math.max(0, s.recoil - dt);
+  // 歩行の位相。進んだ距離で回す（この関数はプレイヤーと敵の両方が通る）
+  s.animT += Math.hypot(s.vx, s.vy) * dt;
   if (s.reloadTimer > 0) {
     s.reloadTimer -= dt;
     if (s.reloadTimer <= 0) {

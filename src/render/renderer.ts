@@ -37,12 +37,37 @@ import {
   reticleSprite,
   SPRITE,
   talkSprite,
+  weaponOffset,
   weaponSprite,
+  type CharVariant,
 } from './spritegen';
 import { doorSprite, floorPattern, furnitureSprite, voidPattern, wallSprite } from './tiles';
 import { shade } from './pixel';
 import { doorRect } from '../world/world';
 import { drawFlicker, drawGrain, drawScanlines } from './crt';
+
+/**
+ * 姿勢の決定。
+ *
+ * 優先順位そのものが「今この人物は何をしているか」の定義になる。
+ *   ガード > 近接の振り > 撃った直後 > リロード中 > 歩いている > 立っている
+ *
+ * 歩きのコマは**時間ではなく進んだ距離**で選ぶ。時間で回すと、
+ * 壁に押し付けられて進んでいない時も足が動き続ける。
+ */
+function poseFor(
+  e: { animT: number; recoil: number; reloadTimer: number; vx: number; vy: number },
+  time: number,
+  guarding: boolean,
+): [CharVariant, number] {
+  if (guarding) return ['guard', 0];
+  if (e.recoil > 0) return ['shoot', e.recoil > 0.06 ? 0 : 1];
+  if (e.reloadTimer > 0) return ['reload', Math.floor(e.reloadTimer * 9) & 1];
+  const speed = Math.hypot(e.vx, e.vy);
+  if (speed > 18) return ['walk', Math.floor(e.animT / 13) & 3];
+  // 立っている間の呼吸。ここだけは距離が進まないので時間で回す
+  return ['idle', Math.floor(time * 1.6) & 1];
+}
 
 /**
  * 内部バッファの目標の高さ。ここが実質のドットの粗さを決める。
@@ -234,8 +259,18 @@ export class Renderer {
     ctx.save();
     cam.apply(ctx);
 
+    // ---- 死体。倒れきるまでの短い間だけ、まだ滑っている ----
     for (const c of world.corpses) {
-      this.blit(ctx, charSprite(c.type, 'corpse', dirIndex(c.angle)), c.x, c.y);
+      // 崩れ落ちる 0.25 秒。前へ少し流れてから止まる
+      const fall = Math.min(1, c.age / 0.25);
+      const slide = (1 - fall) * (1 - fall) * 6;
+      const kind = c.type === 'civilian' ? 'civilian' : c.type === 'player' ? 'player' : c.type;
+      this.blit(
+        ctx,
+        charSprite(kind, 'corpse', dirIndex(c.angle)),
+        c.x + Math.cos(c.angle) * slide,
+        c.y + Math.sin(c.angle) * slide,
+      );
     }
 
     // ---- 金貨 ----
@@ -272,13 +307,24 @@ export class Renderer {
       if (!p.alive) continue;
       const def = getWeapon(p.weapon.id);
       if (def.category === 'fists') continue;
-      // 拾えることが分かるよう、足元に小さな光の点を置く
-      const blink = 0.5 + 0.5 * Math.sin(time * 4 + p.id);
-      ctx.globalAlpha = 0.25 + 0.3 * blink;
+      // 拾えることが分かるよう、足元で光の輪が広がる
+      const pulse = (time * 1.1 + p.id * 0.37) % 1;
+      ctx.globalAlpha = (1 - pulse) * 0.4;
       ctx.fillStyle = theme.accent2;
-      ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 3, 3);
+      const rr = Math.round(2 + pulse * 8);
+      for (let i = 0; i < 12; i++) {
+        const aa = (i / 12) * Math.PI * 2;
+        ctx.fillRect(
+          Math.round(p.x + Math.cos(aa) * rr),
+          Math.round(p.y + Math.sin(aa) * rr),
+          1,
+          1,
+        );
+      }
       ctx.globalAlpha = 1;
-      this.blit(ctx, pickupSprite(def.id, dirIndex(p.angle)), p.x, p.y);
+      // 落ちた直後は跳ねる。settleTimer が残っている間だけ持ち上げる
+      const hop = p.settleTimer > 0 ? Math.round(Math.sin(p.settleTimer * 12) * 3) : 0;
+      this.blit(ctx, pickupSprite(def.id, dirIndex(p.angle)), p.x, p.y - hop);
       // 弾切れは一目で分かるように
       if (def.magSize > 0 && p.weapon.ammo === 0 && p.weapon.spareMags === 0) {
         ctx.fillStyle = '#ff4a4a';
@@ -317,7 +363,7 @@ export class Renderer {
       this.drawEnemy(ctx, world, e, time);
     }
 
-    if (world.player.alive) this.drawPlayer(ctx, world, theme);
+    if (world.player.alive) this.drawPlayer(ctx, world, theme, time);
 
     // 弾。見えないと避けられないので必ず明るく描く
     for (const b of world.bullets) {
@@ -506,14 +552,34 @@ export class Renderer {
     ctx.restore();
   }
 
-  private drawPlayer(ctx: CanvasRenderingContext2D, world: World, theme: Theme): void {
+  private drawPlayer(
+    ctx: CanvasRenderingContext2D,
+    world: World,
+    theme: Theme,
+    time: number,
+  ): void {
     const p = world.player;
     const d = dirIndex(p.angle);
-    const variant = p.guarding ? 'guard' : 'idle';
-    this.blit(ctx, charSprite('player', variant, d, p.outfit), p.x, p.y);
+
+    // 近接の振りだけは硬直の進み具合から 3 コマを割り当てる。
+    // 振りかぶり → 打ち込み → 流れ、が読めないと当たったのか分からない
+    let variant: CharVariant;
+    let frame: number;
+    const swinging = p.recovery > 0 && (p.action === 'melee' || p.action === 'strike');
+    if (swinging) {
+      const t = 1 - p.recovery / Math.max(0.001, p.recoveryTotal);
+      variant = 'melee';
+      frame = t < 0.34 ? 0 : t < 0.66 ? 1 : 2;
+    } else {
+      [variant, frame] = poseFor(p, time, p.guarding);
+    }
+
+    this.blit(ctx, charSprite('player', variant, d, p.outfit, frame), p.x, p.y);
     const def = getWeapon(p.weapon.id);
     if (def.category !== 'fists' && p.finishId === 0) {
-      this.blit(ctx, weaponSprite(def.id, d), p.x, p.y);
+      // 体と同じずれを掛ける。掛けないと反動で体だけが下がる
+      const [ox, oy] = weaponOffset(variant, frame, p.angle);
+      this.blit(ctx, weaponSprite(def.id, d), p.x + ox, p.y + oy);
     }
 
     // ---- とどめ。振り上げた拳を描く ----
@@ -602,10 +668,38 @@ export class Renderer {
       }
     }
 
-    this.blit(ctx, charSprite(e.type, downed ? 'down' : 'idle', d, e.outfit), e.x, e.y);
+    let variant: CharVariant;
+    let frame: number;
+    if (downed) {
+      variant = e.crawling && !e.pinned ? 'crawl' : 'down';
+      frame = Math.floor(time * 3) & 1;
+    } else if (e.attackWindup > 0) {
+      // 振りかぶりの後半で腕が前へ出る。避ける猶予がここで見える
+      variant = 'melee';
+      frame = e.attackWindup > T.enemy.meleeWindup * 0.45 ? 0 : 1;
+    } else {
+      [variant, frame] = poseFor(e, time, false);
+    }
+    this.blit(ctx, charSprite(e.type, variant, d, e.outfit, frame), e.x, e.y);
     if (!downed) {
       const def = getWeapon(e.weapon.id);
-      if (def.category !== 'fists') this.blit(ctx, weaponSprite(def.id, d), e.x, e.y);
+      if (def.category !== 'fists') {
+        const [ox, oy] = weaponOffset(variant, frame, e.angle);
+        this.blit(ctx, weaponSprite(def.id, d), e.x + ox, e.y + oy);
+      }
+    }
+
+    // 気づいた瞬間の「！」。跳ね上がってから落ちる
+    if (e.alertPop > 0) {
+      const t = 1 - e.alertPop / 0.6;
+      const rise = Math.round(Math.sin(Math.min(1, t * 2) * Math.PI * 0.5) * 8);
+      const px = Math.round(e.x);
+      const py = Math.round(e.y) - 18 - rise;
+      ctx.fillStyle = '#101018';
+      ctx.fillRect(px - 2, py - 1, 5, 11);
+      ctx.fillStyle = '#ffe14a';
+      ctx.fillRect(px - 1, py, 3, 6);
+      ctx.fillRect(px - 1, py + 8, 3, 2);
     }
 
     // 這っている相手は、まだ生きていることが分かるように動きを足す。

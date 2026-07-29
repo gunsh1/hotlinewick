@@ -19,7 +19,7 @@
 
 import type { CardRunner, DialogueRunner } from '../story/dialogue';
 import type { Theme } from '../levels/schema';
-import { drawJpText, jpLineHeight, jpTextWidth, wrapJpText } from './jpfont';
+import { drawJpText, drawJpTextBold, jpLineHeight, jpTextWidth, wrapJpText } from './jpfont';
 import { portrait, PORTRAIT } from './portrait';
 
 const TEXT = '#f4f0e0';
@@ -169,6 +169,50 @@ export function drawCard(ctx: CanvasRenderingContext2D, c: CardRunner, theme: Th
   }
 
   drawSkipHint(ctx, c.skipProgress, W - 8, 14, theme);
+  ctx.restore();
+}
+
+/**
+ * 章の頭に一度だけ出す見出し。
+ *
+ * 幕間の説明カードは全部やめた。読ませて分からせるより、
+ * その場に置いた会話と出来事で分かるほうが強いし、
+ * 読んでいる間はゲームが止まっている。
+ *
+ * ただし「今どこの話か」だけは要る。ここは**止めない**。
+ * 画面の隅に章の名前を出して、勝手に消える。
+ */
+export function drawChapterTitle(
+  ctx: CanvasRenderingContext2D,
+  mission: string,
+  subtitle: string,
+  age: number,
+): void {
+  const IN = 0.45;
+  const HOLD = 1.7;
+  const OUT = 0.7;
+  if (age < 0 || age > IN + HOLD + OUT) return;
+
+  const alpha =
+    age < IN ? age / IN : age < IN + HOLD ? 1 : 1 - (age - IN - HOLD) / OUT;
+  const H = ctx.canvas.height;
+  const x = 16;
+  const y = Math.round(H * 0.62);
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+
+  // 金の縦罫。文字より先に伸びて、文字より後に消える
+  const growth = Math.min(1, age / (IN * 0.8));
+  ctx.fillStyle = '#d2a044';
+  ctx.fillRect(x - 6, y, 2, Math.round(34 * growth));
+
+  drawJpTextBold(ctx, mission, x, y, '#d2a044', 11);
+  drawJpTextBold(ctx, subtitle, x, y + 15, '#f4f0e0', 17, 'left', 1);
+
+  ctx.globalAlpha = 1;
   ctx.restore();
 }
 

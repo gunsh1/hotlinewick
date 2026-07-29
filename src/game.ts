@@ -23,7 +23,7 @@ import { loadLevel } from './levels/loader';
 import { getTheme, type LevelData, type Theme } from './levels/schema';
 import { Renderer } from './render/renderer';
 import { drawHud } from './render/hud';
-import { drawCard, drawDialogue, drawFade, drawRuleBroken } from './render/storyui';
+import { drawCard, drawChapterTitle, drawDialogue, drawFade, drawRuleBroken } from './render/storyui';
 import { drawDebugPanel, drawDebugWorld, recordSoundEchoes, updateEchoes } from './render/debug';
 import { warmupSprites } from './render/spritegen';
 import { updateDoors, updateKnockdownSlide, updateThrown } from './systems/actions';
@@ -37,6 +37,7 @@ import { CARDS, DIALOGUES } from './story/chapters';
 import { ScriptRunner, type ScriptHost } from './story/runner';
 import { loadSave, writeSave, type SaveData } from './save';
 import { TitleScreen } from './ui/title';
+import { PauseMenu, type PauseInfo } from './ui/pause';
 import { LobbyMenu, SERVICES } from './ui/lobby';
 
 export type GameMode = 'playing' | 'editor';
@@ -71,11 +72,19 @@ export class Game {
   card = new CardRunner();
   script: ScriptRunner;
   title = new TitleScreen();
+  pause = new PauseMenu();
   lobby = new LobbyMenu();
   save: SaveData;
   /** 持ち越しの金貨。エリアで拾った分はクリア時に加算する */
   coins = 0;
   bought = new Set<string>();
+
+  /**
+   * 章の見出しの経過時間。負なら出さない。
+   * 説明カードを全部やめたので、「今どこの話か」だけはここで示す。
+   * 止めない・押させない・勝手に消える、の 3 つを守る
+   */
+  private chapterTitleAge = -1;
 
   /** 暗転 0..1 */
   private fade = 0;
@@ -147,6 +156,22 @@ export class Game {
     return started;
   }
 
+  private pauseInfo(): PauseInfo {
+    const w = this.world;
+    return {
+      missionName: this.overrideLevel ? 'EDITOR TEST' : this.mission.name,
+      areaName: this.level.name,
+      areaIndex: this.overrideLevel ? 0 : this.areaIndex,
+      areaCount: this.overrideLevel ? 1 : this.mission.areas.length,
+      difficultyName: getDifficulty().name,
+      audioOn: audio.enabled,
+      retries: this.retries,
+      kills: w.kills,
+      score: w.score,
+      coins: this.coins + w.coinsPicked,
+    };
+  }
+
   /**
    * やり直したいか。
    * 死亡中と掟破りの後だけ、R とクリックもやり直しに使える。
@@ -198,6 +223,9 @@ export class Game {
     this.fade = hasTimeline ? 1 : 0;
     this.fadeTo = this.fade;
     this.fadeSpeed = 0;
+
+    // 章の頭のエリアに初めて入った時だけ見出しを出す
+    this.chapterTitleAge = resetRetries && this.areaIndex === 0 && !this.overrideLevel ? 0 : -1;
 
     this.script.load(data.script);
     // 幕間のカードはそのエリアへ初めて入った時だけ。
@@ -276,6 +304,8 @@ export class Game {
   update(dt: number): void {
     this.input.beginFrame();
     this.updateFade(dt);
+    // 見出しは世界が止まっていても進める。ポーズで止まるほうが不自然
+    if (this.chapterTitleAge >= 0) this.chapterTitleAge += dt;
 
     // ---- 常時受け付けるキー ----
     if (this.input.wasPressed('debug')) this.showDebug = !this.showDebug;
@@ -295,7 +325,12 @@ export class Game {
     if (this.input.wasPressed('pause')) {
       this.paused = !this.paused;
       // Esc はブラウザ側でポインタロックも外す。再開はクリックで
-      if (this.paused) this.input.exitLock();
+      if (this.paused) {
+        this.input.exitLock();
+        this.pause.show();
+      } else {
+        this.pause.hide();
+      }
     }
 
     if (this.mode === 'editor') return;
@@ -309,11 +344,36 @@ export class Game {
     this.aimX = aim.x;
     this.aimY = aim.y;
 
-    // ---- ポーズ中は世界を止める（クリックで復帰）----
+    // ---- ポーズ中は世界を止める ----
     if (this.paused) {
-      if (this.input.locked || this.input.wasPressed('attack')) {
-        this.paused = false;
-        this.input.swallow('attack');
+      const r = this.pause.update(this.input, dt, this.pauseInfo());
+      if (r.kind !== 'none') this.input.swallow('attack', 'action');
+      switch (r.kind) {
+        case 'resume':
+          this.paused = false;
+          this.pause.hide();
+          break;
+        case 'restart':
+          this.paused = false;
+          this.pause.hide();
+          this.restartArea();
+          break;
+        case 'difficulty':
+          // 難易度を変えると敵の反応が変わるので、その場でエリアを組み直す
+          this.paused = false;
+          this.pause.hide();
+          this.cycleDifficultyAndRestart();
+          break;
+        case 'audio':
+          this.toggleAudio();
+          break;
+        case 'title':
+          this.paused = false;
+          this.pause.hide();
+          this.openTitle();
+          break;
+        default:
+          break;
       }
       return;
     }
@@ -576,7 +636,6 @@ export class Game {
           areaCount: this.overrideLevel ? 1 : this.mission.areas.length,
           missionName: this.overrideLevel ? 'EDITOR TEST' : this.mission.name,
           difficultyName: getDifficulty().name,
-          showHelp: this.paused,
           needsClick: !this.paused && !this.input.locked && !this.input.lockFailed,
           retries: this.retries,
           coins: this.coins + w.coinsPicked,
@@ -594,6 +653,10 @@ export class Game {
     drawDialogue(ctx, this.dialogue, theme, w.time);
     drawCard(ctx, this.card, theme);
     if (w.ruleBroken) drawRuleBroken(ctx, w.ruleText);
+    if (!this.overrideLevel && w.kind !== 'cutscene') {
+      drawChapterTitle(ctx, this.mission.name, this.mission.subtitle, this.chapterTitleAge);
+    }
+    this.pause.draw(ctx, this.pauseInfo());
   }
 
   /** 内部バッファへのデバッグ描画。present() の前に呼ぶ */

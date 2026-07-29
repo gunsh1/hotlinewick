@@ -106,6 +106,11 @@ export interface Player {
   /** 足音タイマー */
   footstepTimer: number;
 
+  /** 歩行アニメの位相。進んだ距離で回る */
+  animT: number;
+  /** 撃った直後の反動が残っている時間 */
+  recoil: number;
+
   /** 負傷。移動が遅く、画面が脈打つ */
   wounded: boolean;
   /** スーツを持っていない（ガードそのものが出せない） */
@@ -194,6 +199,13 @@ export interface Enemy {
   regrabCooldown: number;
   /** プレイヤーが今フレーム視界内にいるか（デバッグ表示用） */
   seesPlayer: boolean;
+
+  /** 歩行アニメの位相。進んだ距離で回る */
+  animT: number;
+  /** 撃った直後の反動が残っている時間 */
+  recoil: number;
+  /** 気づいた瞬間に頭上へ出す印の残り時間 */
+  alertPop: number;
 
   /**
    * ボス。銃弾が全方位で弾かれ、崩してフィニッシュするしかない。

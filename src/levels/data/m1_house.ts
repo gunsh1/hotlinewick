@@ -10,7 +10,6 @@
  */
 
 import type { LevelData } from '../schema';
-import { CARDS } from '../../story/chapters';
 import { box, hWall, vWall } from './helpers';
 
 /** 部屋ごとの床色。夜の家なので全体に沈んだ色 */
@@ -36,7 +35,6 @@ const a1: LevelData = {
   start: { x: 120, y: 600, angle: -90 },
   startWeapon: 'fists',
   playerState: { outfit: 'casual' },
-  card: CARDS.m1,
   introDialogue: 'm1a1_intro',
   rooms: [
     { r: [20, 20, 300, 660], style: 'wood', a: F.hall[0], b: F.hall[1] },
@@ -112,7 +110,6 @@ const a2: LevelData = {
   start: { x: 380, y: 330, angle: -90 },
   startWeapon: 'fists',
   playerState: { outfit: 'casual' },
-  card: CARDS.m1_raid,
   rooms: [{ r: [20, 20, 680, 500], style: 'rug', a: F.living[0], b: F.living[1] }],
   walls: [...box(720, 540)],
   glass: [],
@@ -182,7 +179,6 @@ const a3: LevelData = {
   start: { x: 90, y: 500, angle: 0 },
   startWeapon: 'fists',
   playerState: { outfit: 'casual' },
-  card: CARDS.m1_dig,
   introDialogue: 'm1a3_intro',
   rooms: [
     { r: [20, 20, 540, 560], style: 'concrete', a: F.cellar[0], b: F.cellar[1] },

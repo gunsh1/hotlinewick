@@ -72,6 +72,7 @@ function updateEnemy(world: World, e: Enemy, dt: number): void {
   e.lastKnownAge += dt;
   if (e.shoutCooldown > 0) e.shoutCooldown -= dt;
   if (e.regrabCooldown > 0) e.regrabCooldown -= dt;
+  if (e.alertPop > 0) e.alertPop -= dt;
   updateShooter(e, dt);
 
   // ---- 掴まれている ----
@@ -128,6 +129,9 @@ function updateEnemy(world: World, e: Enemy, dt: number): void {
       e.state = 'combat';
       e.stateTime = 0;
       e.reactionTimer = T.enemy.reactionTime * getDifficulty().reactionMul;
+      // 気づかれた瞬間を頭上に出す。反応時間ぶんの猶予があることを
+      // 画で伝えないと、撃たれてから初めて見つかったと分かることになる
+      e.alertPop = 0.6;
     }
     // 見つけた瞬間に叫ぶ。これが連鎖の起点になる
     shout(world, e);

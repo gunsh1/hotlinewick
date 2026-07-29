@@ -11,7 +11,6 @@
  */
 
 import type { LevelData } from '../schema';
-import { CARDS } from '../../story/chapters';
 import { continentalLobby } from './continental_lobby';
 import { box, hWall, vWall } from './helpers';
 
@@ -27,7 +26,6 @@ const F = {
 const a1 = continentalLobby({
   id: 'm5a1',
   name: 'コンチネンタル ロビー',
-  card: CARDS.m5,
   introDialogue: 'marcus_lobby',
   actors: [
     { x: 300, y: 380, angle: 90, who: 'marcus', talk: true, tag: 'marcus_lobby' },
@@ -233,7 +231,6 @@ const a4: LevelData = {
   start: { x: 180, y: 260, angle: 0 },
   startWeapon: 'fists',
   playerState: { outfit: 'bloody' },
-  card: CARDS.m5_end,
   music: 'dread',
   rooms: [{ r: [20, 20, 860, 480], style: 'concrete', a: F.street[0], b: F.street[1] }],
   walls: [...box(900, 520)],

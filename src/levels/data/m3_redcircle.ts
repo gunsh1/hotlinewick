@@ -12,7 +12,6 @@
  */
 
 import type { LevelData } from '../schema';
-import { CARDS } from '../../story/chapters';
 import { continentalLobby } from './continental_lobby';
 import { box, hWall, vWall } from './helpers';
 
@@ -31,7 +30,6 @@ const F = {
 const a1 = continentalLobby({
   id: 'm3a1',
   name: 'コンチネンタル ロビー',
-  card: CARDS.m3,
   introDialogue: 'winston',
   actors: [
     { x: 700, y: 470, angle: 180, who: 'winston', talk: true, tag: 'winston' },
@@ -51,7 +49,6 @@ const a2: LevelData = {
   start: { x: 90, y: 610, angle: -45 },
   startWeapon: 'pistol',
   playerState: { outfit: 'suit' },
-  card: CARDS.m3_club,
   introDialogue: 'm3a2_intro',
   // 上の階の曲が壁越しに漏れている。ダンスフロアとは別の曲にする
   music: 'drive',

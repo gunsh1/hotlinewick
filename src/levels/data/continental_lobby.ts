@@ -11,6 +11,7 @@
  */
 
 import type { LevelActor, LevelData } from '../schema';
+import type { SceneScript } from '../../story/script';
 import { box, hWall, vWall } from './helpers';
 
 const F = {
@@ -27,7 +28,8 @@ export interface LobbyOptions {
   name: string;
   actors: LevelActor[];
   introDialogue?: string;
-  card?: string[];
+  /** その回のロビーだけに置く出来事 */
+  script?: SceneScript;
 }
 
 /**
@@ -48,8 +50,8 @@ export function continentalLobby(o: LobbyOptions): LevelData {
     // 銃は持っている。持っていても撃てない、という状態が掟の重さになる
     startWeapon: 'pistol',
     playerState: { outfit: 'suit' },
-    card: o.card,
     introDialogue: o.introDialogue,
+    script: o.script,
     rules: { noKilling: true, noKillingText: HOUSE_RULE },
     // 撃てない場所。打楽器を落として、外との差を耳でも作る
     music: 'quiet',

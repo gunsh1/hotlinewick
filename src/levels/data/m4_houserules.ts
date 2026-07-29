@@ -10,7 +10,6 @@
  */
 
 import type { LevelData } from '../schema';
-import { CARDS } from '../../story/chapters';
 import { continentalLobby, HOUSE_RULE } from './continental_lobby';
 import { box, hWall, vWall } from './helpers';
 
@@ -26,8 +25,14 @@ const F = {
 const a1 = continentalLobby({
   id: 'm4a1',
   name: 'コンチネンタル ロビー',
-  card: CARDS.m4,
   introDialogue: 'm4a1_intro',
+  // マーカスがスコープ越しに覗いている、という筋はカードに書いていた。
+  // 窓辺まで歩けば自分で気づくようにして、説明を場面へ移した
+  script: {
+    triggers: [
+      { when: { at: 'enterRect', r: [620, 40, 300, 200] }, then: [{ do: 'dialogue', id: 'm4a1_window' }] },
+    ],
+  },
   actors: [
     { x: 700, y: 470, angle: 180, who: 'winston', talk: true, tag: 'winston_rules' },
     { x: 300, y: 380, angle: 90, who: 'charon', talk: true, tag: 'charon_again' },

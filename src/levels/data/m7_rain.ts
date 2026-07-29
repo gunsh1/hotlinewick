@@ -11,7 +11,6 @@
  */
 
 import type { LevelData } from '../schema';
-import { CARDS } from '../../story/chapters';
 import { box, hWall, vWall } from './helpers';
 
 const F = {
@@ -38,7 +37,6 @@ const a1: LevelData = {
   start: { x: 160, y: 420, angle: 0 },
   startWeapon: 'pistol',
   playerState: { outfit: 'bloody' },
-  card: CARDS.m7,
   introDialogue: 'm7a1_intro',
   music: 'dread',
   rooms: [
@@ -276,7 +274,6 @@ const a4: LevelData = {
   start: { x: 90, y: 500, angle: -45 },
   startWeapon: 'fists',
   playerState: { wounded: true, outfit: 'bloody' },
-  card: CARDS.m7_end,
   introDialogue: 'm7a4_clinic',
   music: 'quiet',
   rooms: [
