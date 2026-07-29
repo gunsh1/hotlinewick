@@ -168,14 +168,103 @@ export function doRelease(world: World, throwIt: boolean): void {
   }
 }
 
-/** 倒れた敵へのフィニッシュ */
-export function doFinish(world: World, e: Enemy): void {
+/**
+ * 倒れた敵へのとどめ。
+ *
+ * 一瞬では終わらせない。馬乗りになって何度も殴り、
+ * 最後の一撃で仕留める。その間こちらは一切動けず、撃つこともできない。
+ *
+ * 間を置く理由は演出だけではない。数秒の無防備が生まれることで、
+ * 「今とどめを刺すのか、放って次の部屋へ行くのか」という判断が要る。
+ * 一撃で消えるなら、迷う余地はどこにも無い。
+ */
+export function startFinish(world: World, e: Enemy): void {
   const p = world.player;
+  if (p.finishId !== 0) return;
+
+  p.finishId = e.id;
+  p.finishHits = e.boss !== null ? T.finisher.bossHits : T.finisher.hits;
+  p.finishNext = T.finisher.windup;
+  p.finishSwing = 0;
+
+  // 這って逃げられては馬乗りにならない。押さえ込む
+  e.pinned = true;
+  e.crawling = false;
+  e.vx = 0;
+  e.vy = 0;
+  e.knockdownTimer = Math.max(e.knockdownTimer, 9999);
+  e.state = 'knockdown';
+
+  // 相手の上に乗る。位置を合わせておくと、次の一撃から絵が繋がる
   const a = Math.atan2(e.y - p.y, e.x - p.x);
+  p.angle = a;
+  p.action = 'finish';
+  emitSound(world, 'melee', e.x, e.y, 110, p.id, true);
+}
+
+/**
+ * とどめの進行。updatePlayer から毎フレーム呼ぶ。
+ * 相手が先に消えた場合と、こちらが死んだ場合は黙って中断する。
+ */
+export function updateFinisher(world: World, dt: number): void {
+  const p = world.player;
+  if (p.finishId === 0) return;
+
+  const e = world.enemyById(p.finishId);
+  if (!e || !e.alive || !p.alive) {
+    cancelFinish(world);
+    return;
+  }
+
+  // 押さえ込んでいる間は動かさない
+  e.vx = 0;
+  e.vy = 0;
+  e.pinned = true;
+  e.knockdownTimer = Math.max(e.knockdownTimer, 1);
+  p.vx = 0;
+  p.vy = 0;
+  p.angle = Math.atan2(e.y - p.y, e.x - p.x);
+  // 硬直を持続させ、他の入力が一切通らないようにする
+  p.recovery = Math.max(p.recovery, 0.2);
+  p.recoveryTotal = Math.max(p.recoveryTotal, 0.2);
+  p.action = 'finish';
+
+  p.finishNext -= dt;
+  // 振りかぶり 0 → 1。描画側が腕の位置に使う
+  p.finishSwing = 1 - Math.max(0, Math.min(1, p.finishNext / T.finisher.interval));
+
+  if (p.finishNext > 0) return;
+  p.finishNext = T.finisher.interval;
+  p.finishHits--;
+
+  const a = Math.atan2(e.y - p.y, e.x - p.x);
+  if (p.finishHits > 0) {
+    // まだ生きている段階の一打。血は出るが死体にはならない
+    world.events.emitFx('pummel', e.x, e.y, a, 1);
+    emitSound(world, 'melee', e.x, e.y, 130, p.id, true);
+    return;
+  }
+
+  // 最後の一撃
+  e.pinned = false;
   killEnemy(world, e, 'finish', a);
-  world.events.emitFx('finish', e.x, e.y, a, 1.5);
-  emitSound(world, 'melee', e.x, e.y, 150, p.id, true);
+  world.events.emitFx('finish', e.x, e.y, a, 1.6);
+  world.events.emitFx('gore', e.x, e.y, a, 1.4);
+  emitSound(world, 'melee', e.x, e.y, 170, p.id, true);
+  p.finishId = 0;
+  p.finishHits = 0;
+  p.finishSwing = 0;
   startRecovery(world, T.recovery.finish, 'finish');
+}
+
+/** とどめを途中で止める */
+export function cancelFinish(world: World): void {
+  const p = world.player;
+  const e = p.finishId ? world.enemyById(p.finishId) : null;
+  if (e) e.pinned = false;
+  p.finishId = 0;
+  p.finishHits = 0;
+  p.finishSwing = 0;
 }
 
 /** 人間盾の位置更新と時間切れ処理 */

@@ -85,6 +85,18 @@ describe('全ステージの到達可能性', () => {
         }
       });
 
+      it('巻き込まれる側も家具の中に埋まっていない', () => {
+        // 埋まっていると、逃げ出した瞬間に壁の中で震え続ける。
+        // 撃つ前に「そこに誰がいるか」を読ませたいので、必ず床の上に置く
+        for (const a of w.actors) {
+          if (!a.civilian) continue;
+          expect(
+            reach.isReached(a.x, a.y),
+            `客 ${a.who} (${a.x},${a.y}) が床の上にいない`,
+          ).toBe(true);
+        }
+      });
+
       it('脱出地点へ到達できる', () => {
         expect(w.exit).not.toBeNull();
         if (w.exit) {

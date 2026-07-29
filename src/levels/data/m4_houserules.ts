@@ -30,7 +30,10 @@ const a1 = continentalLobby({
   introDialogue: 'm4a1_intro',
   actors: [
     { x: 700, y: 470, angle: 180, who: 'winston', talk: true, tag: 'winston_rules' },
-    { x: 300, y: 380, angle: 90, who: 'charon', talk: true, tag: 'charon' },
+    { x: 300, y: 380, angle: 90, who: 'charon', talk: true, tag: 'charon_again' },
+    // パーキンス。掟があるので、ここでは何もできない。
+    // 先に顔を合わせておくことで、次のエリアの裏切りが「誰か」で伝わる
+    { x: 70, y: 300, angle: 0, who: 'perkins', talk: true, tag: 'm4a1_perkins_lobby' },
   ],
 });
 
@@ -53,6 +56,8 @@ const a2: LevelData = {
   startWeapon: 'pistol',
   playerState: { outfit: 'suit' },
   rules: { noKilling: true, noKillingText: HOUSE_RULE },
+  // 掟が解ける瞬間まで、曲は張り詰めたまま動かない
+  music: 'dread',
   rooms: [
     { r: [20, 20, 420, 580], style: 'rug', a: F.room[0], b: F.room[1] },
     { r: [460, 20, 380, 280], style: 'tile', a: F.bath[0], b: F.bath[1] },
@@ -116,6 +121,8 @@ const a2: LevelData = {
           { do: 'dialogue', id: 'm4a2_marcus' },
         ],
       },
+      // パーキンスを倒したあと。館内で人が死んだ以上、もう戻れない
+      { when: { at: 'killed', tag: 'perkins' }, then: [{ do: 'dialogue', id: 'm4a2_after' }] },
     ],
   },
 };
@@ -132,7 +139,9 @@ const a3: LevelData = {
   start: { x: 90, y: 360, angle: 0 },
   startWeapon: 'pistol',
   playerState: { outfit: 'suit' },
+  introDialogue: 'm4a3_intro',
   outroDialogue: 'm4a3_outro',
+  music: 'drive',
   rooms: [
     { r: [20, 300, 1200, 140], style: 'rug', a: F.hall[0], b: F.hall[1] },
     { r: [20, 20, 460, 260], style: 'carpet', a: F.suiteA[0], b: F.suiteA[1] },

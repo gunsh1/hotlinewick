@@ -77,6 +77,14 @@ export class World {
   /** 銃声の届く距離の倍率。大音量の場所では縮む */
   soundMul = 1;
 
+  /**
+   * ロビーで「情報」を買った。
+   * 見渡し（Shift）の間だけ、壁の向こうの敵の位置に印が出る。
+   */
+  intel = false;
+  /** 今フレーム見渡しているか。描画が読む */
+  looking = false;
+
   /** 拾った金貨（この場面で拾った分） */
   coinsPicked = 0;
 
@@ -254,6 +262,7 @@ export class World {
     this.ruleBroken = false;
     this.ruleText = '';
     this.soundMul = 1;
+    this.looking = false;
     this.coinsPicked = 0;
     this.pendingDialogue = null;
     this.interrogatedTags = [];

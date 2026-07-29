@@ -110,7 +110,17 @@ export function loadLevel(world: World, data: LevelData, seed = 12345): void {
   }
 
   for (const a of data.actors ?? []) {
-    createActor(world, a.x, a.y, a.who, deg(a.angle), a.talk ?? false, a.tag ?? '', a.who === 'daisy');
+    createActor(
+      world,
+      a.x,
+      a.y,
+      a.who,
+      deg(a.angle),
+      a.talk ?? false,
+      a.tag ?? '',
+      a.who === 'daisy',
+      a.civilian ?? false,
+    );
   }
 
   world.exit = data.exit ? { x: data.exit.x, y: data.exit.y, r: data.exit.r } : null;

@@ -154,6 +154,14 @@ export interface LevelActor {
   talk?: boolean;
   /** スクリプトから参照するための名前 */
   tag?: string;
+  /**
+   * 巻き込まれる側の人間。
+   *
+   * 銃声が上がると悲鳴を上げて逃げ出し、流れ弾でも死ぬ。
+   * クラブも教会も「敵しかいない箱」ではないので、
+   * 撃つ前に誰がいるかを見る理由がここで生まれる。
+   */
+  civilian?: boolean;
 }
 
 /** その場面でのプレイヤーの状態 */
@@ -217,6 +225,11 @@ export interface LevelData {
   /** 幕間のテキストカード（この場面の前に出す） */
   card?: string[];
   script?: SceneScript;
+  /**
+   * この場面だけ BGM を差し替える。省略時はテーマの既定。
+   * 同じテーマの中でも、入口の廊下とダンスフロアでは鳴っている音が違う。
+   */
+  music?: MusicMood;
 }
 
 // ---------------------------------------------------------------- テーマ
@@ -229,6 +242,29 @@ export type ThemeId =
   | 'church'
   | 'docks'
   | 'clinic';
+
+/**
+ * BGM の雰囲気。
+ *
+ * 「場所が変われば鳴っている音も変わる」ことを、テーマではなく
+ * 場面ごとに決められるようにしてある。同じレッド・サークルでも、
+ * 入口の廊下と、床が抜けるほど鳴っているダンスフロアは別の曲になる。
+ */
+export type MusicMood =
+  /** 走る。基本の戦闘曲 */
+  | 'drive'
+  /** 重い。近づいてくる何かの気配 */
+  | 'dread'
+  /** 冷たい。金属と水 */
+  | 'cold'
+  /** 打楽器なし。戦わない場面 */
+  | 'quiet'
+  /** 四つ打ち。ダンスフロア */
+  | 'edm'
+  /** 聖歌。教会 */
+  | 'choir'
+  /** 追う側の音。倉庫と最終盤 */
+  | 'hunt';
 
 export interface Theme {
   id: ThemeId;
@@ -270,11 +306,23 @@ export interface Theme {
   blood: string;
   /** BGM の基準周波数と雰囲気 */
   musicRoot: number;
-  musicMood: 'drive' | 'dread' | 'cold' | 'quiet';
+  musicMood: MusicMood;
   /** 雨を降らせる */
   rain?: number;
   /** 湯気・埃を漂わせる */
   haze?: string;
+
+  /**
+   * フィルムの粒子 0..1。暗い場所ほど強くする。
+   * 暗部を単に沈めるとのっぺりするので、粒子で荒らして質感を残す。
+   */
+  grain: number;
+  /**
+   * 蛍光灯の明滅 0..1。
+   * 明るい場所にだけ入れる。暗い場所を明滅させると
+   * ただ見づらいだけになる。
+   */
+  flicker: number;
 }
 
 /**
@@ -304,12 +352,14 @@ export const THEMES: Record<ThemeId, Theme> = {
     gradeCoolAmount: 0.16,
     gradeWarm: '#ffa050',
     gradeWarmAmount: 0.1,
-    vignette: 0.62,
+    vignette: 0.66,
     accent: '#ffb24a',
     accent2: '#6ea8ff',
     blood: '#e8102e',
     musicRoot: 44,
     musicMood: 'quiet',
+    grain: 0.55,
+    flicker: 0.06,
   },
   continental: {
     id: 'continental',
@@ -322,17 +372,19 @@ export const THEMES: Record<ThemeId, Theme> = {
     neon: 0.35,
     // 暗部は赤褐色へ。金の照明が暖かく浮く
     shadow: '#8a5a62',
-    shadowStrength: 0.82,
+    shadowStrength: 0.87,
     gradeCool: '#b0b8cc',
     gradeCoolAmount: 0.1,
     gradeWarm: '#ff9a3a',
     gradeWarmAmount: 0.13,
-    vignette: 0.62,
+    vignette: 0.6,
     accent: '#ffbe3a',
     accent2: '#e0523a',
     blood: '#e8102e',
     musicRoot: 41,
     musicMood: 'dread',
+    grain: 0.4,
+    flicker: 0.07,
   },
   bathhouse: {
     id: 'bathhouse',
@@ -349,13 +401,16 @@ export const THEMES: Record<ThemeId, Theme> = {
     gradeCoolAmount: 0.14,
     gradeWarm: '#ff5a4a',
     gradeWarmAmount: 0.1,
-    vignette: 0.58,
+    vignette: 0.5,
     accent: '#ff2a4a',
     accent2: '#3ad0ff',
     blood: '#e8102e',
     musicRoot: 49,
     musicMood: 'drive',
     haze: '#cfe8f0',
+    // 湯気で白く飛んでいる場所なので、明滅がよく効く
+    grain: 0.35,
+    flicker: 0.34,
   },
   club: {
     id: 'club',
@@ -367,17 +422,20 @@ export const THEMES: Record<ThemeId, Theme> = {
     wallEdge: '#2e2440',
     neon: 0.48,
     shadow: '#7a52c8',
-    shadowStrength: 0.86,
+    shadowStrength: 0.91,
     gradeCool: '#b0a0e0',
     gradeCoolAmount: 0.12,
     gradeWarm: '#ff3a5a',
     gradeWarmAmount: 0.12,
-    vignette: 0.64,
+    vignette: 0.66,
     accent: '#ff1f4a',
     accent2: '#9a4aff',
     blood: '#e8102e',
     musicRoot: 55,
-    musicMood: 'drive',
+    musicMood: 'edm',
+    // ストロボ。暗いのに明滅が最も強い唯一の場所
+    grain: 0.5,
+    flicker: 0.55,
   },
   church: {
     id: 'church',
@@ -389,17 +447,19 @@ export const THEMES: Record<ThemeId, Theme> = {
     wallEdge: '#3e382a',
     neon: 0.4,
     shadow: '#6a6ea8',
-    shadowStrength: 0.84,
+    shadowStrength: 0.88,
     gradeCool: '#a8aed0',
     gradeCoolAmount: 0.13,
     gradeWarm: '#ffc060',
     gradeWarmAmount: 0.11,
-    vignette: 0.66,
+    vignette: 0.64,
     accent: '#ffc84a',
     accent2: '#4a86ff',
     blood: '#e8102e',
     musicRoot: 39,
-    musicMood: 'dread',
+    musicMood: 'choir',
+    grain: 0.45,
+    flicker: 0.12,
   },
   docks: {
     id: 'docks',
@@ -411,18 +471,21 @@ export const THEMES: Record<ThemeId, Theme> = {
     wallEdge: '#20242c',
     neon: 0.28,
     shadow: '#4a6288',
-    shadowStrength: 0.88,
+    shadowStrength: 0.92,
     gradeCool: '#93a8c4',
     gradeCoolAmount: 0.2,
     gradeWarm: '#ff8a3a',
     gradeWarmAmount: 0.07,
-    vignette: 0.72,
+    vignette: 0.7,
     accent: '#ff8a2a',
     accent2: '#5a9ad0',
     blood: '#e8102e',
     musicRoot: 37,
     musicMood: 'cold',
     rain: 1,
+    // 雨と粒子で一番荒れた画にする
+    grain: 0.7,
+    flicker: 0.1,
   },
   clinic: {
     id: 'clinic',
@@ -446,6 +509,9 @@ export const THEMES: Record<ThemeId, Theme> = {
     blood: '#e8102e',
     musicRoot: 52,
     musicMood: 'quiet',
+    // 唯一の明るい場所。切れかけた蛍光灯がちかちかする
+    grain: 0.24,
+    flicker: 0.7,
   },
 };
 

@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { World } from '../src/world/world';
 import { createEnemy, createPickup, createPlayer, makeWeapon } from '../src/entities/factory';
 import { isDry, needsReload, startReload, tryFire, updateShooter } from '../src/systems/shooting';
-import { pickUp, updatePickups } from '../src/systems/player';
+import { pickUp, selectSlot, updatePickups } from '../src/systems/player';
 import { doDisarm, doGrab, doRelease, stagger, updateShield } from '../src/systems/gunfu';
 import { doThrow, updateThrown } from '../src/systems/actions';
 import { getWeapon } from '../src/config/weapons';
@@ -101,13 +101,47 @@ describe('武器の拾得', () => {
     expect(w.pickups.length).toBe(0);
   });
 
-  it('武器を持った状態で別の武器を拾うと、元の武器を落とす', () => {
+  it('片手が空いていれば、元の武器は腰へ回って床には落ちない', () => {
     w.player.weapon = makeWeapon('pistol');
     const pk = createPickup(w, 5, 0, makeWeapon('shotgun'), 0, 0);
     pickUp(w, pk.id);
     expect(w.player.weapon.id).toBe('shotgun');
+    expect(w.player.stowed.id).toBe('pistol');
+    expect(w.pickups.length).toBe(0);
+  });
+
+  it('両手が塞がっていれば、手に持っている方だけを落とす', () => {
+    // 腰の一丁は勝手に失われない。意図せず武器を無くすのが一番困る
+    w.player.weapon = makeWeapon('pistol');
+    w.player.stowed = makeWeapon('smg');
+    const pk = createPickup(w, 5, 0, makeWeapon('shotgun'), 0, 0);
+    pickUp(w, pk.id);
+    expect(w.player.weapon.id).toBe('shotgun');
+    expect(w.player.stowed.id).toBe('smg');
     expect(w.pickups.length).toBe(1);
     expect(w.pickups[0].weapon.id).toBe('pistol');
+  });
+
+  it('腰の一丁と同じ武器を拾うと、そちらの予備が増える', () => {
+    w.player.weapon = makeWeapon('shotgun');
+    w.player.stowed = makeWeapon('pistol', 9, 0);
+    const pk = createPickup(w, 5, 0, makeWeapon('pistol'), 0, 0);
+    pickUp(w, pk.id);
+    expect(w.player.weapon.id).toBe('shotgun');
+    expect(w.player.stowed.spareMags).toBeGreaterThan(0);
+    expect(w.pickups.length).toBe(0);
+  });
+
+  it('1 / 2 で持ち替えると手と腰が入れ替わる', () => {
+    w.player.weapon = makeWeapon('pistol');
+    w.player.stowed = makeWeapon('shotgun');
+    w.player.slot = 0;
+    selectSlot(w, 1);
+    expect(w.player.weapon.id).toBe('shotgun');
+    expect(w.player.stowed.id).toBe('pistol');
+    // 同じ枠をもう一度押しても何も起きない
+    selectSlot(w, 1);
+    expect(w.player.weapon.id).toBe('shotgun');
   });
 
   it('同じ武器を拾うと弾が合流する（テンポを止めずに補給する）', () => {

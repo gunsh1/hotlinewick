@@ -35,6 +35,8 @@ const a1: LevelData = {
   playerState: { wounded: true, noSuit: true, outfit: 'bloody' },
   card: CARDS.m6,
   introDialogue: 'm6a1_intro',
+  // 追う側の音。上物を持たず、低音だけが休まず刻む
+  music: 'hunt',
   rooms: [
     { r: [20, 20, 260, 740], style: 'grate', a: F.floorA[0], b: F.floorA[1] },
     { r: [300, 20, 480, 360], style: 'concrete', a: F.floorB[0], b: F.floorB[1] },
@@ -109,6 +111,8 @@ const a1: LevelData = {
         when: { at: 'enemiesBelow', n: 4 },
         then: [{ do: 'snipe', from: [-260, 390], count: 1 }],
       },
+      // 床の銃を拾い直す。重さが手に戻る場面
+      { when: { at: 'enterRect', r: [320, 400, 200, 180] }, then: [{ do: 'dialogue', id: 'm6a1_gun' }] },
     ],
   },
 };
@@ -126,6 +130,7 @@ const a2: LevelData = {
   startWeapon: 'pistol',
   playerState: { wounded: true, outfit: 'bloody' },
   outroDialogue: 'm6a2_done',
+  music: 'hunt',
   rooms: [
     { r: [20, 20, 260, 640], style: 'grate', a: F.floorA[0], b: F.floorA[1] },
     { r: [300, 20, 320, 300], style: 'wood', a: F.office[0], b: F.office[1] },

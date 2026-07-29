@@ -378,6 +378,13 @@ const ACTOR_TINT: Record<string, Partial<Pal>> = {
   helen: { coat: '#c8b090', coatDark: '#8a7660', coatLight: '#e4d4b8', shirt: '#f4ece0', hair: '#b08a52' },
   iosef: { coat: '#2a2438', coatDark: '#181422', coatLight: '#4c4266', shirt: '#d8d4e0', hair: '#c8a860' },
   viggo: { coat: '#2a2028', coatDark: '#171218', coatLight: '#4a3c46', shirt: '#e0d8d0', hair: '#8a8078' },
+  perkins: { coat: '#232c2a', coatDark: '#141a18', coatLight: '#465450', shirt: '#c8ccc4', hair: '#3a2820' },
+  // クラブの客。敵の黒スーツと一目で区別が付く色にする。
+  // ここを地味にすると、逃げ回っている人影を敵と誤認して撃つことになる
+  guest: { coat: '#c8407a', coatDark: '#7a2048', coatLight: '#f07aa8', shirt: '#f4dce8', hair: '#5a3a28' },
+  guest2: { coat: '#40c8a8', coatDark: '#207a68', coatLight: '#7af0d0', shirt: '#e0f4ee', hair: '#241a14' },
+  guest3: { coat: '#e8c040', coatDark: '#8a7020', coatLight: '#f8e08a', shirt: '#f4eedc', hair: '#3a2c22' },
+  vet: { coat: '#d8e4dc', coatDark: '#8a9a92', coatLight: '#f0f8f4', shirt: '#ffffff', hair: '#8a6a48' },
 };
 
 /** kind と装いから実際に使うパレットを決める */

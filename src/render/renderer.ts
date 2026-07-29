@@ -42,9 +42,16 @@ import {
 import { doorSprite, floorPattern, furnitureSprite, voidPattern, wallSprite } from './tiles';
 import { shade } from './pixel';
 import { doorRect } from '../world/world';
+import { drawFlicker, drawGrain, drawScanlines } from './crt';
 
-/** 内部バッファの目標の高さ。ここが実質のドットの粗さを決める */
-const TARGET_H = 360;
+/**
+ * 内部バッファの目標の高さ。ここが実質のドットの粗さを決める。
+ *
+ * 360 から 264 へ落としてある。1 ドットが大きいほど古い機械の絵に近づき、
+ * ドットひとつひとつが「置いた」ものに見えてくる。
+ * これ以上落とすと 12px の日本語が潰れて読めなくなるので、ここが下限。
+ */
+const TARGET_H = 264;
 
 export class Renderer {
   /** 表示用キャンバス */
@@ -99,7 +106,13 @@ export class Renderer {
     return { x: x / this.pixelScale, y: y / this.pixelScale };
   }
 
-  /** 内部バッファを表示キャンバスへ拡大転送する */
+  /**
+   * 内部バッファを表示キャンバスへ拡大転送し、走査線を掛ける。
+   *
+   * 走査線は**表示側**に描く。内部バッファ（高さ 264）に 1px おきの線を
+   * 引くと、ゲームの絵そのものが半分消えてしまう。
+   * 表示側なら、拡大された 1 ドットの中に細い線が入るだけで済む。
+   */
   present(): void {
     const o = this.outCtx;
     o.setTransform(1, 0, 0, 1, 0, 0);
@@ -117,6 +130,8 @@ export class Renderer {
       this.buffer.width * this.pixelScale,
       this.buffer.height * this.pixelScale,
     );
+    // 拡大率が上がるほど線の間隔も広げる。等倍で見ると常に同じ密度になる
+    drawScanlines(o, this.canvas.width, this.canvas.height, Math.max(2, this.pixelScale), 0.3);
   }
 
   /**
@@ -232,11 +247,19 @@ export class Renderer {
       ctx.drawImage(s, Math.round(c.x) - (s.width >> 1), Math.round(c.y) - (s.height >> 1) + bob);
     }
 
-    // ---- 会話に立っている人物 ----
+    // ---- 立っている人物と、逃げ回る客 ----
     for (const a of world.actors) {
       if (!a.alive) continue;
       this.blit(ctx, actorSprite(a.who, dirIndex(a.angle)), a.x, a.y);
-      if (a.talk) {
+      if (a.panic > 0) {
+        // 逃げている印。敵の警戒リングと混同しないよう色を分ける
+        ctx.fillStyle = '#ffffff';
+        const bob = Math.round(Math.abs(Math.sin(time * 12 + a.id)) * 2);
+        const px = Math.round(a.x);
+        const py = Math.round(a.y) - 20 - bob;
+        ctx.fillRect(px, py, 2, 5);
+        ctx.fillRect(px, py + 6, 2, 2);
+      } else if (a.talk) {
         const s = talkSprite();
         const bob = Math.round(Math.sin(time * 4 + a.id) * 1.5);
         ctx.globalAlpha = a.talked ? 0.45 : 1;
@@ -344,6 +367,26 @@ export class Renderer {
     ctx.globalAlpha = 1;
     ctx.restore();
 
+    // ---- 情報（ロビーで買う）。見渡している間だけ敵の位置に印 ----
+    // 常時表示にすると偵察そのものが不要になるので、
+    // Shift を押している間＝足が止まっている間だけに限る
+    if (world.intel && world.looking) {
+      for (const e of world.enemies) {
+        if (!e.alive) continue;
+        const s = cam.worldToScreen(e.x, e.y);
+        if (s.x < -8 || s.y < -8 || s.x > W + 8 || s.y > H + 8) continue;
+        const x = Math.round(s.x);
+        const y = Math.round(s.y);
+        ctx.fillStyle = e.boss !== null ? '#ffffff' : '#ff3a4a';
+        ctx.globalAlpha = 0.55 + 0.35 * Math.sin(time * 5 + e.id);
+        ctx.fillRect(x - 3, y - 3, 7, 1);
+        ctx.fillRect(x - 3, y + 3, 7, 1);
+        ctx.fillRect(x - 3, y - 3, 1, 7);
+        ctx.fillRect(x + 3, y - 3, 1, 7);
+        ctx.globalAlpha = 1;
+      }
+    }
+
     // ---- 照準。カーソルの位置に描く ----
     // ワールドではなく画面に固定されているので、カメラ変換の外で描く。
     // 台本の場面は照準を出さない（呼び出し側が画面外の座標を渡してくる）
@@ -389,6 +432,12 @@ export class Renderer {
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
+
+    // ---- 11. ブラウン管の質感 ----
+    // 明滅を先、粒子を後。逆にすると粒子まで一緒に明滅してしまい、
+    // 画面全体が単に点滅しているだけに見える
+    drawFlicker(ctx, W, H, time, theme.flicker);
+    drawGrain(ctx, W, H, time, theme.grain);
   }
 
   /** スプライトを中心合わせで整数座標に貼る */
@@ -463,8 +512,30 @@ export class Renderer {
     const variant = p.guarding ? 'guard' : 'idle';
     this.blit(ctx, charSprite('player', variant, d, p.outfit), p.x, p.y);
     const def = getWeapon(p.weapon.id);
-    if (def.category !== 'fists') {
+    if (def.category !== 'fists' && p.finishId === 0) {
       this.blit(ctx, weaponSprite(def.id, d), p.x, p.y);
+    }
+
+    // ---- とどめ。振り上げた拳を描く ----
+    // 振りかぶりで遠く、当たる瞬間に相手の位置まで来る。
+    // これが無いと、数秒立ち止まっているだけに見える
+    if (p.finishId !== 0) {
+      const t = p.finishSwing;
+      const reach = 6 + (1 - Math.abs(t * 2 - 1)) * 12;
+      const fx = Math.round(p.x + Math.cos(p.angle) * reach);
+      const fy = Math.round(p.y + Math.sin(p.angle) * reach);
+      ctx.fillStyle = '#1a1018';
+      ctx.fillRect(fx - 3, fy - 3, 6, 6);
+      ctx.fillStyle = '#e8c8a0';
+      ctx.fillRect(fx - 2, fy - 2, 4, 4);
+      // 当たる瞬間に白い衝撃
+      if (t > 0.88) {
+        ctx.fillStyle = '#ffffff';
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          ctx.fillRect(fx + Math.round(Math.cos(a) * 6), fy + Math.round(Math.sin(a) * 6), 1, 1);
+        }
+      }
     }
 
     // ガードの構え具合と残り耐久を、体の前の弧の色で示す
@@ -535,6 +606,14 @@ export class Renderer {
     if (!downed) {
       const def = getWeapon(e.weapon.id);
       if (def.category !== 'fists') this.blit(ctx, weaponSprite(def.id, d), e.x, e.y);
+    }
+
+    // 這っている相手は、まだ生きていることが分かるように動きを足す。
+    // 死体と同じ絵で止まっていると、とどめを刺す対象だと気づけない
+    if (e.crawling && !e.pinned) {
+      const w = Math.round(Math.sin(time * 9 + e.id) * 2);
+      ctx.fillStyle = '#c02030';
+      ctx.fillRect(Math.round(e.x - Math.cos(e.angle) * 9) + w, Math.round(e.y - Math.sin(e.angle) * 9), 2, 2);
     }
 
     // 怯み表示

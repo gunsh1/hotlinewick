@@ -30,6 +30,9 @@ export type ActionName =
   | 'guard'
   /** E：リロード（同上） */
   | 'reload'
+  /** 1 / 2：武器の持ち替え */
+  | 'slot1'
+  | 'slot2'
   | 'restart'
   | 'pause'
   | 'debug'
@@ -49,6 +52,10 @@ const KEY_MAP: Record<string, ActionName> = {
   ShiftRight: 'look',
   KeyQ: 'guard',
   KeyE: 'reload',
+  Digit1: 'slot1',
+  Numpad1: 'slot1',
+  Digit2: 'slot2',
+  Numpad2: 'slot2',
   KeyR: 'restart',
   Escape: 'pause',
   F1: 'debug',

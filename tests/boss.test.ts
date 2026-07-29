@@ -12,7 +12,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { World } from '../src/world/world';
 import { createEnemy, createPlayer, makeWeapon } from '../src/entities/factory';
 import { killEnemy, isBossImmune, stagger } from '../src/systems/damage';
-import { doFinish, doStrike } from '../src/systems/gunfu';
+import { doStrike, startFinish, updateFinisher } from '../src/systems/gunfu';
+import { T } from '../src/config/tuning';
 import { resolveAction } from '../src/systems/interact';
 import { setDifficulty } from '../src/config/difficulty';
 import { CAMPAIGN } from '../src/levels/campaign';
@@ -71,12 +72,29 @@ describe('ボスは銃では倒せない', () => {
     expect(e.knockdownTimer).toBeGreaterThan(0);
   });
 
-  it('転倒させてフィニッシュすれば死ぬ', () => {
+  it('転倒させてとどめを刺しきれば死ぬ', () => {
     doStrike(w, e);
     doStrike(w, e);
     expect(e.knockdownTimer).toBeGreaterThan(0);
-    doFinish(w, e);
+
+    startFinish(w, e);
+    // 一撃では死なない。ここが「間がある」ことの本体
+    updateFinisher(w, T.finisher.windup + 0.001);
+    expect(e.alive).toBe(true);
+
+    // ボスは通常より打撃回数が多い
+    for (let i = 0; i < T.finisher.bossHits; i++) {
+      updateFinisher(w, T.finisher.interval + 0.001);
+    }
     expect(e.alive).toBe(false);
+    expect(w.player.finishId).toBe(0);
+  });
+
+  it('とどめの最中は相手が這って逃げない', () => {
+    doStrike(w, e);
+    doStrike(w, e);
+    startFinish(w, e);
+    expect(e.pinned).toBe(true);
   });
 
   it('フィニッシュだけが例外', () => {

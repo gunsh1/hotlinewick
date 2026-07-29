@@ -49,6 +49,8 @@ const a2: LevelData = {
   startWeapon: 'pistol',
   playerState: { outfit: 'suit' },
   introDialogue: 'm5a2_intro',
+  // 聖歌。撃ち合いが始まっても曲は変わらず、そこだけ音が浮く
+  music: 'choir',
   rooms: [
     { r: [20, 20, 240, 780], style: 'stone', a: F.aisle[0], b: F.aisle[1] },
     { r: [280, 20, 560, 780], style: 'stone', a: F.nave[0], b: F.nave[1] },
@@ -121,6 +123,11 @@ const a2: LevelData = {
     { x: 1020, y: 640, r: 300, color: '#ff2a3a', intensity: 0.5 },
   ],
   exit: { x: 1120, y: 720, r: 44 },
+  script: {
+    triggers: [
+      { when: { at: 'enterRect', r: [900, 60, 260, 200] }, then: [{ do: 'dialogue', id: 'm5a2_priest' }] },
+    ],
+  },
 };
 
 // ---------------------------------------------------------------- 3 資産庫
@@ -135,6 +142,7 @@ const a3: LevelData = {
   start: { x: 160, y: 340, angle: 0 },
   startWeapon: 'carbine',
   playerState: { outfit: 'suit' },
+  music: 'dread',
   rooms: [
     { r: [20, 20, 280, 660], style: 'stone', a: F.crypt[0], b: F.crypt[1] },
     { r: [320, 20, 380, 300], style: 'concrete', a: F.vault[0], b: F.vault[1] },
@@ -203,7 +211,11 @@ const a3: LevelData = {
       {
         // 全部燃やす。ここが「ヴィゴが何者でもなくなる」場面
         when: { at: 'enemiesBelow', n: 0 },
-        then: [{ do: 'dialogue', id: 'm5a3_burn' }, { do: 'shake', power: 8 }],
+        then: [
+          { do: 'dialogue', id: 'm5a3_burn' },
+          { do: 'shake', power: 8 },
+          { do: 'dialogue', id: 'm5a3_viggo_call' },
+        ],
       },
     ],
   },
@@ -222,6 +234,7 @@ const a4: LevelData = {
   startWeapon: 'fists',
   playerState: { outfit: 'bloody' },
   card: CARDS.m5_end,
+  music: 'dread',
   rooms: [{ r: [20, 20, 860, 480], style: 'concrete', a: F.street[0], b: F.street[1] }],
   walls: [...box(900, 520)],
   glass: [],

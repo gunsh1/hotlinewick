@@ -53,6 +53,8 @@ const a2: LevelData = {
   playerState: { outfit: 'suit' },
   card: CARDS.m3_club,
   introDialogue: 'm3a2_intro',
+  // 上の階の曲が壁越しに漏れている。ダンスフロアとは別の曲にする
+  music: 'drive',
   rooms: [
     { r: [20, 20, 280, 660], style: 'stripesH', a: F.entry[0], b: F.entry[1] },
     { r: [340, 20, 300, 300], style: 'checker', a: F.cloak[0], b: F.cloak[1] },
@@ -111,6 +113,13 @@ const a2: LevelData = {
     { x: 160, y: 420, weapon: 'knife' },
     { x: 560, y: 260, weapon: 'silenced' },
   ],
+  // バーの客。撃ち合いが始まると悲鳴を上げて逃げ出す。
+  // 敵と同じ黒スーツでは誤射するので、色で必ず分かるようにしてある
+  actors: [
+    { x: 760, y: 160, angle: 180, who: 'guest', talk: true, tag: 'm3a2_guest', civilian: true },
+    { x: 860, y: 220, angle: 180, who: 'guest2', civilian: true },
+    { x: 950, y: 500, angle: 180, who: 'guest3', civilian: true },
+  ],
   coins: [
     { x: 250, y: 250, n: 2 },
     { x: 560, y: 640, n: 2 },
@@ -155,6 +164,7 @@ const a3: LevelData = {
   startWeapon: 'pistol',
   playerState: { outfit: 'suit' },
   introDialogue: 'm3a3_intro',
+  music: 'drive',
   rooms: [
     { r: [20, 20, 260, 740], style: 'tile', a: F.tileBlue[0], b: F.tileBlue[1] },
     { r: [300, 20, 440, 360], style: 'water', a: F.pool[0], b: F.pool[1] },
@@ -222,6 +232,12 @@ const a3: LevelData = {
     { x: 960, y: 620, r: 320, color: '#3ad0ff', intensity: 0.6 },
   ],
   exit: { x: 960, y: 700, r: 44 },
+  script: {
+    triggers: [
+      // 湯船は空。ヨセフはもう下にいない
+      { when: { at: 'enterRect', r: [340, 440, 220, 180] }, then: [{ do: 'dialogue', id: 'm3a3_empty' }] },
+    ],
+  },
 };
 
 // ---------------------------------------------------------------- 4 ダンスフロア
@@ -239,6 +255,8 @@ const a4: LevelData = {
   introDialogue: 'm3a4_intro',
   // 音楽が大きすぎて銃声が届かない。ここだけ戦い方が変わる
   rules: { soundMul: 0.32 },
+  // 四つ打ち。曲そのものが仕掛けなので、戦闘の強度に関係なく鳴らし続ける
+  music: 'edm',
   rooms: [
     { r: [20, 20, 240, 760], style: 'stripesV', a: F.corridor[0], b: F.corridor[1] },
     { r: [280, 20, 620, 760], style: 'checker', a: F.floor[0], b: F.floor[1] },
@@ -292,6 +310,16 @@ const a4: LevelData = {
     { x: 590, y: 300, weapon: 'shotgun' },
     { x: 620, y: 720, weapon: 'smg' },
   ],
+  // 踊っている客。まだ何も気づいていない
+  actors: [
+    { x: 400, y: 180, angle: 90, who: 'guest', civilian: true },
+    { x: 560, y: 220, angle: -90, who: 'guest3', civilian: true },
+    { x: 680, y: 170, angle: 180, who: 'guest2', civilian: true },
+    { x: 420, y: 560, angle: 0, who: 'guest3', civilian: true },
+    { x: 620, y: 580, angle: 90, who: 'guest', civilian: true },
+    { x: 760, y: 540, angle: 180, who: 'guest2', civilian: true },
+    { x: 1000, y: 140, angle: 180, who: 'guest3', civilian: true },
+  ],
   coins: [
     { x: 590, y: 120, n: 3 },
     { x: 180, y: 720, n: 2 },
@@ -307,6 +335,12 @@ const a4: LevelData = {
     { x: 1080, y: 620, r: 300, color: '#9a4aff', intensity: 0.6 },
   ],
   exit: { x: 1160, y: 720, r: 44 },
+  script: {
+    triggers: [
+      // 撃った瞬間に客が走り出す。撃つ前は誰も気づいていない
+      { when: { at: 'playerFired' }, then: [{ do: 'dialogue', id: 'm3a4_panic' }] },
+    ],
+  },
 };
 
 // ---------------------------------------------------------------- 5 VIP
@@ -321,7 +355,9 @@ const a5: LevelData = {
   start: { x: 90, y: 350, angle: 0 },
   startWeapon: 'pistol',
   playerState: { outfit: 'suit' },
+  introDialogue: 'm3a5_intro',
   outroDialogue: 'm3a5_iosef',
+  music: 'edm',
   rooms: [
     { r: [20, 20, 260, 660], style: 'stripesV', a: F.corridor[0], b: F.corridor[1] },
     { r: [300, 20, 360, 300], style: 'stripesH', a: F.vip[0], b: F.vip[1] },
@@ -374,6 +410,10 @@ const a5: LevelData = {
     { x: 170, y: 300, weapon: 'shotgun' },
     { x: 600, y: 120, weapon: 'smg' },
     { x: 840, y: 340, weapon: 'pistol' },
+  ],
+  actors: [
+    { x: 450, y: 250, angle: 90, who: 'guest', civilian: true },
+    { x: 800, y: 620, angle: 180, who: 'guest2', civilian: true },
   ],
   coins: [
     { x: 250, y: 620, n: 3 },

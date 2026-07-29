@@ -30,19 +30,22 @@ import type { World } from '../world/world';
 import { canAct, startRecovery } from './damage';
 import { doDoorKick, doMeleeSwing, doThrow } from './actions';
 import {
+  cancelFinish,
   doDeflect,
   doDisarm,
-  doFinish,
   doGrab,
   doInterrogate,
   doRelease,
   doStrike,
+  startFinish,
+  updateFinisher,
   updateShield,
 } from './gunfu';
 import { nearestClosedDoorWithin, resolveAction, resolveAttack, resolveInteract } from './interact';
 import { startReload, tryFire, updateShooter } from './shooting';
 import { emitSound } from './sound';
-import { createPickup } from '../entities/factory';
+import { createCorpse, createPickup } from '../entities/factory';
+import type { Actor } from '../world/types';
 
 export function updatePlayer(
   world: World,
@@ -55,6 +58,7 @@ export function updatePlayer(
 
   if (!p.alive) {
     p.deathTimer += dt;
+    cancelFinish(world);
     return;
   }
 
@@ -79,6 +83,11 @@ export function updatePlayer(
   }
 
   updateShield(world, dt);
+
+  // ---- とどめの進行 ----
+  // 動きも入力も全部これに持っていかれる。終わるまで下は何も走らない
+  updateFinisher(world, dt);
+  if (p.finishId !== 0) return;
 
   // ---- 防弾スーツガード（Q 長押し）----
   // スーツを剥がされた場面では構えそのものが出せない
@@ -140,7 +149,7 @@ export function updatePlayer(
     const intent = resolveAction(world);
     switch (intent.kind) {
       case 'finish':
-        doFinish(world, intent.enemy);
+        startFinish(world, intent.enemy);
         break;
       case 'grab':
         doGrab(world, intent.enemy);
@@ -156,8 +165,37 @@ export function updatePlayer(
   // ---- E：リロード ----
   if (free && input.wasPressed('reload')) startReload(p);
 
+  // ---- 1 / 2：武器の持ち替え ----
+  if (input.wasPressed('slot1')) selectSlot(world, 0);
+  if (input.wasPressed('slot2')) selectSlot(world, 1);
+
   // ---- 移動 ----
   moveStep(world, input, dt);
+}
+
+/**
+ * 武器の持ち替え。
+ *
+ * 二枠あるので「拾う＝今の武器を捨てる」ではなくなる。
+ * 弾切れの拳銃を腰に回したまま散弾銃を撃ち、撃ち尽くしたら
+ * 拳銃に戻して距離を取る、という組み立てがここで成立する。
+ *
+ * 硬直は短く入れる。無料で切り替えられると、
+ * 常に最適な一丁を持っているのと変わらなくなる。
+ */
+export function selectSlot(world: World, slot: 0 | 1): void {
+  const p = world.player;
+  if (!p.alive || p.slot === slot) return;
+  if (p.finishId !== 0 || p.shieldId !== 0) return;
+
+  const tmp = p.weapon;
+  p.weapon = p.stowed;
+  p.stowed = tmp;
+  p.slot = slot;
+  p.reloadTimer = 0;
+  p.fireCooldown = Math.max(p.fireCooldown, T.player.swapTime);
+  emitSound(world, 'weapondrop', p.x, p.y, 45, p.id, true);
+  startRecovery(world, T.player.swapTime, 'pickup');
 }
 
 /**
@@ -277,7 +315,13 @@ function moveStep(world: World, input: Input, dt: number): void {
   if (res.hitY) p.vy = 0;
 }
 
-/** 床の武器を拾う。持っていた武器はその場に落とす */
+/**
+ * 床の武器を拾う。
+ *
+ * 枠が二つあるので、空いていれば何も捨てずに済む。
+ * 両手が塞がっている時だけ、今持っている方を落として持ち替える
+ * （腰に回している方は落とさない。意図せず失うのを避けるため）。
+ */
 export function pickUp(world: World, pickupId: number): void {
   const p = world.player;
   const pk = world.pickups.find((q) => q.id === pickupId);
@@ -285,6 +329,7 @@ export function pickUp(world: World, pickupId: number): void {
 
   const incoming = pk.weapon;
   const cur = getWeapon(p.weapon.id);
+  const stow = getWeapon(p.stowed.id);
   const inc = getWeapon(incoming.id);
 
   // 同じ武器を拾ったら弾を合流させる（テンポを止めずに補給する）
@@ -292,10 +337,27 @@ export function pickUp(world: World, pickupId: number): void {
     p.weapon.spareMags += incoming.spareMags;
     if (incoming.ammo > 0) p.weapon.spareMags += 1;
     pk.alive = false;
+  } else if (stow.id === inc.id && isGun(stow)) {
+    p.stowed.spareMags += incoming.spareMags;
+    if (incoming.ammo > 0) p.stowed.spareMags += 1;
+    pk.alive = false;
+  } else if (cur.category === 'fists') {
+    // 手が空いている
+    p.weapon = { ...incoming };
+    p.reloadTimer = 0;
+    p.fireCooldown = 0.08;
+    pk.alive = false;
+  } else if (stow.category === 'fists') {
+    // もう一枠が空いている。今の一丁を腰へ回し、拾った方を手に取る
+    p.stowed = p.weapon;
+    p.slot = p.slot === 0 ? 1 : 0;
+    p.weapon = { ...incoming };
+    p.reloadTimer = 0;
+    p.fireCooldown = 0.08;
+    pk.alive = false;
   } else {
-    if (cur.category !== 'fists') {
-      createPickup(world, p.x, p.y, { ...p.weapon }, p.angle, 0.25);
-    }
+    // 両方塞がっている。手の方だけ落とす
+    createPickup(world, p.x, p.y, { ...p.weapon }, p.angle, 0.25);
     p.weapon = { ...incoming };
     p.reloadTimer = 0;
     p.fireCooldown = 0.08;
@@ -357,10 +419,25 @@ function dist2sq(ax: number, ay: number, bx: number, by: number): number {
 
 /**
  * 会話や案内のために立っている人物の更新。
- * 犬だけはプレイヤーについてくる。
+ *
+ *   犬       … プレイヤーについてくる
+ *   民間人   … 銃声が上がると悲鳴を上げて逃げる
+ *   その他   … 立っているだけ
  */
 export function updateActors(world: World, dt: number): void {
   const p = world.player;
+
+  // 誰かが撃った / 敵が戦闘状態に入った。この場は既に「そういう場」になっている
+  let alarm = world.playerFired;
+  if (!alarm) {
+    for (const e of world.enemies) {
+      if (e.alive && e.state === 'combat') {
+        alarm = true;
+        break;
+      }
+    }
+  }
+
   for (const a of world.actors) {
     if (!a.alive) continue;
 
@@ -393,6 +470,51 @@ export function updateActors(world: World, dt: number): void {
       } else if (d > 1) {
         a.angle = Math.atan2(dy, dx);
       }
+      continue;
+    }
+
+    // ---- 巻き込まれる側 ----
+    if (!a.civilian) continue;
+
+    if (alarm && a.panic <= 0) {
+      // 逃げる向きは一度だけ決める。毎フレーム選び直すと震えるだけになる
+      a.panic = 8;
+      a.talk = false;
+      const away = Math.atan2(a.y - p.y, a.x - p.x);
+      a.fleeAngle = away + world.rng.spread(0.7);
+      world.events.emitFx('impact', a.x, a.y - 12, -Math.PI / 2, 0.3);
+    }
+
+    if (a.panic > 0) {
+      a.panic -= dt;
+      const s = T.player.speed * 0.82;
+      // 壁に当たったら向きを変える。角で震え続けるのを避ける
+      const res = moveCircle(
+        a.x,
+        a.y,
+        8,
+        Math.cos(a.fleeAngle) * s * dt,
+        Math.sin(a.fleeAngle) * s * dt,
+        world.moveBlockers,
+      );
+      if (res.hitX || res.hitY) a.fleeAngle += world.rng.range(1.2, 2.4);
+      a.x = res.x;
+      a.y = res.y;
+      a.angle = a.fleeAngle;
     }
   }
+}
+
+/**
+ * 巻き込まれた民間人を殺す。
+ *
+ * スコアは入らない。コンボも繋がらない。
+ * それでも死体は残り、血だまりも残る。
+ */
+export function killActor(world: World, a: Actor, impactAngle: number): void {
+  if (!a.alive) return;
+  a.alive = false;
+  createCorpse(world, a.x, a.y, impactAngle, a.who === 'daisy' || a.who === 'dog' ? 'dog' : 'civilian');
+  world.events.emitFx('blood', a.x, a.y, impactAngle, 1.4);
+  emitSound(world, 'bodyfall', a.x, a.y, 95, a.id, false);
 }

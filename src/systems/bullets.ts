@@ -8,19 +8,22 @@
 
 import { T } from '../config/tuning';
 import { getWeapon } from '../config/weapons';
+import { dist2 } from '../core/math';
 import { rayAABB, segmentCircle } from '../world/collision';
 import { doorRect } from '../world/world';
 import type { World } from '../world/world';
-import type { Bullet, Enemy } from '../world/types';
+import type { Actor, Bullet, Enemy } from '../world/types';
 import { hitPlayerWithBullet, isArmorBlocked, killEnemy } from './damage';
+import { killActor } from './player';
 import { emitSound } from './sound';
 
-type HitKind = 'none' | 'wall' | 'glass' | 'enemy' | 'player';
+type HitKind = 'none' | 'wall' | 'glass' | 'enemy' | 'player' | 'actor';
 
 interface Hit {
   kind: HitKind;
   dist: number;
   enemy?: Enemy;
+  actor?: Actor;
   glassIndex?: number;
 }
 
@@ -109,12 +112,26 @@ export function updateBullets(world: World, dt: number): void {
             b.alive = false;
             break;
           }
-          killEnemy(world, e, 'bullet', Math.atan2(dirY, dirX));
+          const ang = Math.atan2(dirY, dirX);
+          const wasClose = dist2(b.x, b.y, world.player.x, world.player.y) < 90 * 90;
+          killEnemy(world, e, 'bullet', ang);
+          // 散弾は至近で当たると原型が残らない。
+          // 「どの武器で殺したか」が死体に残ると、部屋を見返した時に
+          // 自分が何をしたかが読める
+          if (!e.alive && getWeapon(b.weaponId).category === 'shotgun' && wasClose) {
+            world.events.emitFx('gore', b.x, b.y, ang, 1.3);
+          }
           b.alive = false;
           break;
         }
         case 'player': {
           hitPlayerWithBullet(world, b, b.x, b.y);
+          b.alive = false;
+          break;
+        }
+        case 'actor': {
+          // 巻き込まれた側。撃った本人が誰であっても止まらない
+          killActor(world, hit.actor!, Math.atan2(dirY, dirX));
           b.alive = false;
           break;
         }
@@ -195,6 +212,15 @@ function traceSegment(
     if (t < 0) continue;
     const d = t * maxDist;
     if (d < best.dist) best = { kind: 'enemy', dist: d, enemy: e };
+  }
+
+  // 巻き込まれる人。犬と、話しかけるだけの相手は撃てない
+  for (const a of world.actors) {
+    if (!a.alive || !a.civilian) continue;
+    const t = segmentCircle(ox, oy, ex, ey, a.x, a.y, 9);
+    if (t < 0) continue;
+    const d = t * maxDist;
+    if (d < best.dist) best = { kind: 'actor', dist: d, actor: a };
   }
 
   // プレイヤー

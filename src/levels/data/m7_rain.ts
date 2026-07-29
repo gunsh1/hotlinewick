@@ -40,6 +40,7 @@ const a1: LevelData = {
   playerState: { outfit: 'bloody' },
   card: CARDS.m7,
   introDialogue: 'm7a1_intro',
+  music: 'dread',
   rooms: [
     { r: [20, 20, 280, 680], style: 'concrete', a: F.yard[0], b: F.yard[1] },
     { r: [320, 20, 340, 320], style: 'wood', a: F.study[0], b: F.study[1] },
@@ -107,6 +108,8 @@ const a1: LevelData = {
         when: { at: 'enterRect', r: [820, 420, 240, 220] },
         then: [{ do: 'dialogue', id: 'm7a1_dead' }],
       },
+      // 全部片付いたあとに電話が鳴る。行き先はここで決まる
+      { when: { at: 'enemiesBelow', n: 0 }, then: [{ do: 'dialogue', id: 'm7a1_phone' }] },
     ],
   },
 };
@@ -124,6 +127,7 @@ const a2: LevelData = {
   startWeapon: 'pistol',
   playerState: { outfit: 'bloody' },
   introDialogue: 'm7a2_intro',
+  music: 'cold',
   rooms: [
     { r: [20, 20, 280, 720], style: 'grate', a: F.pier[0], b: F.pier[1] },
     { r: [320, 20, 460, 340], style: 'concrete', a: F.shed[0], b: F.shed[1] },
@@ -207,6 +211,7 @@ const a3: LevelData = {
   start: { x: 100, y: 320, angle: 0 },
   startWeapon: 'pistol',
   playerState: { outfit: 'bloody' },
+  music: 'hunt',
   rooms: [
     { r: [20, 20, 240, 600], style: 'grate', a: F.pier[0], b: F.pier[1] },
     { r: [280, 20, 600, 600], style: 'water', a: F.water[0], b: F.water[1] },
@@ -249,7 +254,11 @@ const a3: LevelData = {
       { when: { at: 'enterRect', r: [600, 180, 280, 280] }, then: [{ do: 'dialogue', id: 'm7a3_viggo' }] },
       {
         when: { at: 'killed', tag: 'viggo' },
-        then: [{ do: 'dialogue', id: 'm7a3_stabbed' }, { do: 'shake', power: 10 }],
+        then: [
+          { do: 'dialogue', id: 'm7a3_stabbed' },
+          { do: 'shake', power: 10 },
+          { do: 'dialogue', id: 'm7a3_end' },
+        ],
       },
     ],
   },
@@ -269,6 +278,7 @@ const a4: LevelData = {
   playerState: { wounded: true, outfit: 'bloody' },
   card: CARDS.m7_end,
   introDialogue: 'm7a4_clinic',
+  music: 'quiet',
   rooms: [
     { r: [20, 20, 300, 560], style: 'tile', a: F.clinicA[0], b: F.clinicA[1] },
     { r: [340, 20, 260, 560], style: 'tile', a: F.clinicB[0], b: F.clinicB[1] },
@@ -296,7 +306,11 @@ const a4: LevelData = {
   enemies: [],
   pickups: [],
   coins: [],
-  actors: [{ x: 760, y: 280, angle: 180, who: 'daisy', talk: true, tag: 'm7a4_dog' }],
+  actors: [
+    { x: 760, y: 280, angle: 180, who: 'daisy', talk: true, tag: 'm7a4_dog' },
+    // 見なかったことにしてくれる獣医。この物語で唯一、誰も殺さない人物
+    { x: 200, y: 200, angle: 90, who: 'vet', talk: true, tag: 'm7a4_vet' },
+  ],
   lights: [
     { x: 170, y: 300, r: 320, color: '#eef6f0', intensity: 0.9 },
     { x: 470, y: 300, r: 320, color: '#eef6f0', intensity: 0.9 },

@@ -42,6 +42,9 @@ const a1: LevelData = {
   playerState: { outfit: 'suit' },
   card: CARDS.m2,
   introDialogue: 'm2a1_intro',
+  // 自宅と同じテーマだが、ここからは撃ち合いになる。
+  // 打楽器の無い曲のままだと、戦っていることが耳に伝わらない
+  music: 'drive',
   rooms: [
     { r: [20, 20, 280, 720], style: 'concrete', a: F.porch[0], b: F.porch[1] },
     { r: [320, 20, 380, 360], style: 'wood', a: F.hall[0], b: F.hall[1] },
@@ -97,6 +100,12 @@ const a1: LevelData = {
     { x: 900, y: 620, r: 300, color: LIGHT_COOL, intensity: 0.5 },
   ],
   exit: { x: 1000, y: 690, r: 44 },
+  script: {
+    triggers: [
+      // 五年ぶりの一発。撃った瞬間にだけ出す
+      { when: { at: 'playerFired' }, then: [{ do: 'dialogue', id: 'm2a1_first' }] },
+    ],
+  },
 };
 
 // ---------------------------------------------------------------- 2
@@ -112,6 +121,7 @@ const a2: LevelData = {
   startWeapon: 'pistol',
   playerState: { outfit: 'suit' },
   introDialogue: 'm2a2_intro',
+  music: 'drive',
   rooms: [
     { r: [20, 20, 240, 780], style: 'wood', a: F.hall[0], b: F.hall[1] },
     { r: [280, 20, 340, 380], style: 'rug', a: F.living[0], b: F.living[1] },
@@ -176,6 +186,11 @@ const a2: LevelData = {
     { x: 900, y: 640, r: 340, color: LIGHT_WARM, intensity: 0.6 },
   ],
   exit: { x: 1120, y: 760, r: 44 },
+  script: {
+    triggers: [
+      { when: { at: 'enterRect', r: [660, 40, 200, 220] }, then: [{ do: 'dialogue', id: 'm2a2_bedroom' }] },
+    ],
+  },
 };
 
 // ---------------------------------------------------------------- 3
@@ -191,6 +206,7 @@ const a3: LevelData = {
   startWeapon: 'pistol',
   playerState: { outfit: 'suit' },
   outroDialogue: 'm2a3_outro',
+  music: 'drive',
   rooms: [
     { r: [20, 20, 260, 740], style: 'concrete', a: F.workshop[0], b: F.workshop[1] },
     { r: [300, 20, 560, 740], style: 'concrete', a: F.garage[0], b: F.garage[1] },
@@ -253,6 +269,11 @@ const a3: LevelData = {
     { x: 1040, y: 600, r: 300, color: '#ff6a4a', intensity: 0.6 },
   ],
   exit: { x: 1140, y: 700, r: 44 },
+  script: {
+    triggers: [
+      { when: { at: 'enterRect', r: [320, 260, 260, 200] }, then: [{ do: 'dialogue', id: 'm2a3_garage' }] },
+    ],
+  },
 };
 
 export const DEFENSE: LevelData[] = [a1, a2, a3];

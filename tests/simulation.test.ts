@@ -52,7 +52,7 @@ function step(w: World, input: Input, aimX: number, aimY: number): void {
   updateEnemies(w, DT);
   updateBullets(w, DT);
   updateThrown(w, DT);
-  updateKnockdownSlide(w);
+  updateKnockdownSlide(w, DT);
   updateDoors(w, DT);
   updatePickups(w, DT);
   updateCoins(w, DT);

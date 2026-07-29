@@ -186,7 +186,8 @@ export class Game {
     if (data.card) this.card.start(data.card);
     if (data.introDialogue) this.startDialogue(data.introDialogue, false);
 
-    music.setTheme(this.theme);
+    // 場面ごとの曲。同じテーマでも入口の廊下とダンスフロアは別の音
+    music.setTheme(this.theme, data.music);
     music.restore();
     music.setIntensity(0);
     this.persist();
@@ -200,6 +201,7 @@ export class Game {
       p.suitIntegrity = p.suitMax;
     }
     if (this.bought.has('mags')) p.weapon.spareMags += 1;
+    this.world.intel = this.bought.has('intel');
   }
 
   restartArea(): void {
@@ -262,6 +264,7 @@ export class Game {
     if (this.title.active) {
       const r = this.title.update(this.input, dt);
       if (r.kind === 'start') this.startMission(r.mission);
+      else if (r.kind === 'toggleAudio') this.toggleAudio();
       return;
     }
 
@@ -343,6 +346,8 @@ export class Game {
 
     w.time += dt;
     w.playerFired = false;
+    // 見渡しは足を止めて行うもの。描画と「情報」の表示が同じ値を読む
+    w.looking = this.input.isDown('look') && w.kind !== 'cutscene';
 
     // 前フレームまでに発生した音を「今フレームで聞こえる音」に確定させる
     w.events.flushSounds();
@@ -355,7 +360,7 @@ export class Game {
       updateEnemies(w, dt);
       updateBullets(w, dt);
       updateThrown(w, dt);
-      updateKnockdownSlide(w);
+      updateKnockdownSlide(w, dt);
       updatePickups(w, dt);
       updateCoins(w, dt);
     }
@@ -426,6 +431,7 @@ export class Game {
       p.suitIntegrity = p.suitMax;
     }
     if (id === 'mags') p.weapon.spareMags += 1;
+    if (id === 'intel') this.world.intel = true;
     void SERVICES;
   }
 
@@ -503,8 +509,7 @@ export class Game {
         const c = this.renderer.displayToBuffer(this.input.cursorX, this.input.cursorY);
         const offX = (c.x - cam.viewW / 2) / cam.zoom;
         const offY = (c.y - cam.viewH / 2) / cam.zoom;
-        const look = this.input.isDown('look') && w.kind !== 'cutscene';
-        cam.follow(w.player.x, w.player.y, offX, offY, look, w.bounds, frameDt);
+        cam.follow(w.player.x, w.player.y, offX, offY, w.looking, w.bounds, frameDt);
       }
     }
 

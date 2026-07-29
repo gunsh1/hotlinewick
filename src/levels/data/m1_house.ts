@@ -82,10 +82,12 @@ const a1: LevelData = {
     { x: 830, y: 520, r: 300, color: '#5a90d0', intensity: 0.5 },
   ],
   exit: { x: 760, y: 270, r: 44 },
+  music: 'quiet',
   script: {
     triggers: [
       { when: { at: 'enterRect', r: [690, 400, 280, 200] }, then: [{ do: 'dialogue', id: 'm1a1_car' }] },
       { when: { at: 'enterRect', r: [560, 30, 100, 130] }, then: [{ do: 'dialogue', id: 'm1a1_photo' }] },
+      { when: { at: 'enterRect', r: [340, 380, 220, 100] }, then: [{ do: 'dialogue', id: 'm1a1_kitchen' }] },
       { when: { at: 'enterRect', r: [340, 560, 220, 110] }, then: [{ do: 'dialogue', id: 'm1a1_gas' }] },
     ],
   },

@@ -15,7 +15,7 @@ import { Rng } from '../core/rng';
 import type { Theme } from '../levels/schema';
 import { PixelBuf, shade } from './pixel';
 
-type PKind = 'blood' | 'spark' | 'glass' | 'casing' | 'smoke' | 'ring' | 'flash';
+type PKind = 'blood' | 'spark' | 'glass' | 'casing' | 'smoke' | 'ring' | 'flash' | 'gore';
 
 interface Particle {
   kind: PKind;
@@ -394,28 +394,123 @@ export class Effects {
       }
 
       case 'finish': {
-        const n = Math.round(T.fx.bloodParticles * 2);
+        const n = Math.round(T.fx.bloodParticles * 2.4);
         for (let i = 0; i < n; i++) {
           const a = r.range(0, 6.28);
           this.add({
             kind: 'blood',
             x: fx.x,
             y: fx.y,
-            vx: Math.cos(a) * r.range(80, 330),
-            vy: Math.sin(a) * r.range(80, 330),
-            life: r.range(0.2, 0.6),
-            maxLife: 0.6,
-            size: r.next() > 0.5 ? 2 : 1,
+            vx: Math.cos(a) * r.range(80, 380),
+            vy: Math.sin(a) * r.range(80, 380),
+            life: r.range(0.2, 0.7),
+            maxLife: 0.7,
+            size: r.next() > 0.5 ? 3 : 2,
             drag: 5,
             color: theme.blood,
           });
         }
-        this.paintBlood(fx.x, fx.y, 18, theme.blood, this.rng.range(0, 6.28));
-        this.shake += 7;
+        this.paintBlood(fx.x, fx.y, 26, theme.blood, this.rng.range(0, 6.28));
+        this.shake += 8;
         this.hitStop = Math.max(this.hitStop, T.fx.hitStopFinish);
         break;
       }
+
+      /**
+       * とどめの途中の一打。まだ死んでいないので死体は出ないが、
+       * 殴るたびに床が汚れていく。3 発ぶんの跡が残ることで
+       * 「時間を掛けて殺した」ことが後から見て分かる。
+       */
+      case 'pummel': {
+        for (let i = 0; i < 9; i++) {
+          const a = fx.angle + r.spread(1.2);
+          this.add({
+            kind: 'blood',
+            x: fx.x,
+            y: fx.y,
+            vx: Math.cos(a) * r.range(40, 190),
+            vy: Math.sin(a) * r.range(40, 190),
+            life: r.range(0.14, 0.4),
+            maxLife: 0.4,
+            size: r.next() > 0.55 ? 2 : 1,
+            drag: 6,
+            color: theme.blood,
+          });
+        }
+        this.paintBlood(fx.x, fx.y, 7, theme.blood, fx.angle);
+        this.shake += T.finisher.shake;
+        this.hitStop = Math.max(this.hitStop, T.finisher.hitStop);
+        break;
+      }
+
+      /**
+       * 肉片。
+       *
+       * 血の粒子とは別に、大きくて重く、すぐ落ちて止まるものを混ぜる。
+       * 血だけだと「赤い霧」に見えてしまい、質量が出ない。
+       */
+      case 'gore': {
+        const n = Math.round(10 * fx.power);
+        for (let i = 0; i < n; i++) {
+          const a = r.range(0, 6.28);
+          this.add({
+            kind: 'gore',
+            x: fx.x,
+            y: fx.y,
+            vx: Math.cos(a) * r.range(60, 240) * fx.power,
+            vy: Math.sin(a) * r.range(60, 240) * fx.power,
+            life: r.range(0.5, 1.4),
+            maxLife: 1.4,
+            size: r.int(2, 4),
+            drag: 8,
+            color: r.next() > 0.6 ? shade(theme.blood, 0.55) : theme.blood,
+          });
+        }
+        // 骨の欠片。白を少し混ぜると一気に生々しくなる
+        for (let i = 0; i < 4; i++) {
+          const a = r.range(0, 6.28);
+          this.add({
+            kind: 'gore',
+            x: fx.x,
+            y: fx.y,
+            vx: Math.cos(a) * r.range(80, 260),
+            vy: Math.sin(a) * r.range(80, 260),
+            life: r.range(0.6, 1.5),
+            maxLife: 1.5,
+            size: 2,
+            drag: 9,
+            color: '#e8dcc0',
+          });
+        }
+        break;
+      }
+
+      /** 這っている敵が落とす血の跡。粒子は出さず、床だけ汚す */
+      case 'bleed': {
+        this.paintSmear(fx.x, fx.y, fx.angle, theme.blood);
+        break;
+      }
     }
+  }
+
+  /**
+   * 這った跡。丸い血だまりと違い、進行方向に細長く伸ばす。
+   * これが繋がって道になり、逃げた先が一目で分かる。
+   */
+  private paintSmear(x: number, y: number, angle: number, color: string): void {
+    const ctx = this.decalCtx;
+    if (!ctx) return;
+    const size = 18;
+    const buf = new PixelBuf(size, size);
+    const c = size / 2;
+    const dark = shade(color, 0.6);
+    buf.oriented(c, c, this.rng.range(3, 5.5), this.rng.range(1.2, 2.2), angle, color);
+    for (let i = 0; i < 5; i++) {
+      const a = angle + this.rng.spread(0.5);
+      const d = this.rng.range(2, 7);
+      buf.rect(c + Math.cos(a) * d, c + Math.sin(a) * d, 1, 1, dark);
+    }
+    ctx.drawImage(buf.toCanvas(), Math.round(x - c), Math.round(y - c));
   }
 
   /**
@@ -487,7 +582,11 @@ export class Effects {
 
     for (const p of this.parts) {
       p.life -= dt;
-      if (p.life <= 0) continue;
+      if (p.life <= 0) {
+        // 肉片は落ちた場所に染みを残す。飛んだ跡が床に残らないと嘘になる
+        if (p.kind === 'gore') this.paintSmear(p.x, p.y, this.rng.range(0, 6.28), p.color);
+        continue;
+      }
       const k = Math.exp(-p.drag * dt);
       p.vx *= k;
       p.vy *= k;
@@ -540,6 +639,16 @@ export class Effects {
         ctx.fillRect(x - s, y - s, s * 2, s * 2);
         ctx.fillRect(x - s - 1, y, 1, 1);
         ctx.fillRect(x + s, y, 1, 1);
+        continue;
+      }
+
+      if (p.kind === 'gore') {
+        // 縁を暗く落として塊に見せる。1 色の四角だと血の粒子と区別が付かない
+        const s = Math.max(2, Math.round(p.size));
+        ctx.fillStyle = '#2a060c';
+        ctx.fillRect(x - 1, y - 1, s + 2, s + 2);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(x, y, s, s);
         continue;
       }
 

@@ -68,10 +68,14 @@ export class Camera {
       dy = 0;
     }
 
-    // 俯瞰はステージ全体がちょうど入るところまで引く。
-    // それ以上引いてもステージ外の余白が増えるだけで情報は増えない。
+    // 見渡しは「少し遠くまで見える」だけ。ステージ全体は見せない。
+    // 全体が見えると一瞬で敵の配置が分かってしまい、
+    // 部屋を覗きながら進むという遊びがまるごと消える。
+    // ステージが画面より小さい場合だけは、余白が出ないところで止める。
     const fitZoom = Math.min(this.viewW / bounds.w, this.viewH / bounds.h);
-    const targetZoom = overview ? clamp(fitZoom, T.camera.overviewZoom, T.camera.zoom) : T.camera.zoom;
+    const targetZoom = overview
+      ? clamp(T.camera.overviewZoom, Math.min(fitZoom, T.camera.overviewZoom), T.camera.zoom)
+      : T.camera.zoom;
     this.zoom = damp(this.zoom, targetZoom, T.camera.zoomSmoothing, dt);
 
     const tx = px + dx;

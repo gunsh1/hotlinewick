@@ -30,6 +30,12 @@ export interface LobbyOptions {
   card?: string[];
 }
 
+/**
+ * 金貨。ロビーに散らしておくのではなく、
+ * 各ミッションの戦闘で拾ったぶんを持ち込む場所にしてある。
+ * ここで拾えてしまうと、戦って集める意味が薄れる。
+ */
+
 export function continentalLobby(o: LobbyOptions): LevelData {
   return {
     id: o.id,
@@ -45,6 +51,8 @@ export function continentalLobby(o: LobbyOptions): LevelData {
     card: o.card,
     introDialogue: o.introDialogue,
     rules: { noKilling: true, noKillingText: HOUSE_RULE },
+    // 撃てない場所。打楽器を落として、外との差を耳でも作る
+    music: 'quiet',
     rooms: [
       { r: [20, 20, 560, 620], style: 'rug', a: F.lobby[0], b: F.lobby[1] },
       { r: [600, 20, 340, 300], style: 'wood', a: F.bar[0], b: F.bar[1] },

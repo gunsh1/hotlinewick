@@ -41,7 +41,17 @@ export interface Player {
   angle: number;
   alive: boolean;
 
+  /** 今手にしている武器 */
   weapon: WeaponInstance;
+  /**
+   * 腰に回しているもう一丁。1 / 2 キーで持ち替える。
+   *
+   * 二丁持てることで「拾う＝今の武器を捨てる」ではなくなり、
+   * 弾切れの拳銃を捨てずに散弾銃へ持ち替える、といった選択が生まれる。
+   */
+  stowed: WeaponInstance;
+  /** 今 weapon に入っているのがどちらの枠か。HUD の並び順に使う */
+  slot: 0 | 1;
 
   /** 行動硬直の残り時間。0 で自由に動ける */
   recovery: number;
@@ -74,6 +84,22 @@ export interface Player {
   shieldId: number;
   shieldTimer: number;
   shieldHp: number;
+
+  /**
+   * とどめ。
+   *
+   * 一瞬で終わらせず、馬乗りになって何度も殴る。
+   * 一撃で消えると「倒した」だけになるが、間があると
+   * その数秒は無防備で、周りの敵が寄ってくる時間になる。
+   * つまり演出であると同時に、とどめを刺すかどうかの判断材料でもある。
+   */
+  finishId: number;
+  /** 残りの打撃回数 */
+  finishHits: number;
+  /** 次の一撃まで */
+  finishNext: number;
+  /** 演出用。0..1 で振りかぶり → 当たる */
+  finishSwing: number;
 
   /** 死亡演出 */
   deathTimer: number;
@@ -130,6 +156,15 @@ export interface Enemy {
   /** 怯み・転倒 */
   stunTimer: number;
   knockdownTimer: number;
+  /**
+   * 這っている。転倒して滑りが止まった後、こちらから離れる方へ這う。
+   * 這っている間は血の跡を残す。
+   */
+  crawling: boolean;
+  /** 血の跡を落とす間隔 */
+  bleedTimer: number;
+  /** とどめを受けている最中（馬乗りにされている） */
+  pinned: boolean;
 
   /** 近接攻撃の振りかぶり残り時間。> 0 なら攻撃モーション中 */
   attackWindup: number;
@@ -177,7 +212,10 @@ export interface Enemy {
 
 /**
  * 会話や案内のために立っている人物。
- * 敵ではないので撃てず、当たり判定も持たない。
+ *
+ * 敵ではないので攻撃してこないが、civilian のものは流れ弾で死ぬ。
+ * この街には殺し屋しかいないわけではない、というだけの存在だが、
+ * 撃つ前に部屋を見る理由がこれで生まれる。
  */
 export interface Actor {
   id: number;
@@ -194,6 +232,15 @@ export interface Actor {
   follow: boolean;
   /** 会話済み（一度話した相手には印を出さない） */
   talked: boolean;
+
+  /** 巻き込まれる側。銃声で逃げ出し、流れ弾で死ぬ */
+  civilian: boolean;
+  /** 逃げている残り時間。0 なら落ち着いている */
+  panic: number;
+  vx: number;
+  vy: number;
+  /** 逃げる方向。毎フレーム選び直すと震えるので保持する */
+  fleeAngle: number;
 
   /** move ビートの補間 */
   fromX: number;

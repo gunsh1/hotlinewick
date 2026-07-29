@@ -50,7 +50,13 @@ export type FxKind =
   /** 金貨を拾った */
   | 'coin'
   /** 燃えている */
-  | 'fire';
+  | 'fire'
+  /** とどめの一打。まだ死んでいない段階の血しぶき */
+  | 'pummel'
+  /** 至近距離の散弾・とどめの最後の一撃。肉片が飛ぶ */
+  | 'gore'
+  /** 這っている敵が落とす血の跡 */
+  | 'bleed';
 
 export interface FxEvent {
   kind: FxKind;

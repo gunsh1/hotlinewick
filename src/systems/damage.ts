@@ -107,6 +107,8 @@ export function killEnemy(
 
   e.alive = false;
   e.state = 'idle';
+  e.crawling = false;
+  e.pinned = false;
 
   // 掴んでいた敵なら解放
   if (world.player.shieldId === e.id) {
@@ -116,7 +118,12 @@ export function killEnemy(
   }
 
   createCorpse(world, e.x, e.y, impactAngle, e.type);
-  world.events.emitFx('blood', e.x, e.y, impactAngle, source === 'finish' ? 1.6 : 1);
+  world.events.emitFx('blood', e.x, e.y, impactAngle, source === 'finish' ? 1.8 : 1.15);
+  // 潰された死に方は肉片が飛ぶ。
+  // 撃たれた死は綺麗に、殴られた死は汚く、で区別が付くようにする
+  if (source === 'doorkick' || source === 'flung' || source === 'melee') {
+    world.events.emitFx('gore', e.x, e.y, impactAngle, source === 'melee' ? 0.7 : 1.2);
+  }
 
   // 武器を落とす。ここが「次の武器」の供給源になる
   const def = getWeapon(e.weapon.id);

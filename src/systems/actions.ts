@@ -7,7 +7,7 @@ import { T } from '../config/tuning';
 import { getWeapon } from '../config/weapons';
 import { deg, dist2, normAngle } from '../core/math';
 import { createPickup, createThrown } from '../entities/factory';
-import { rayAABB, segmentCircle } from '../world/collision';
+import { moveCircle, rayAABB, segmentCircle } from '../world/collision';
 import { doorRect } from '../world/world';
 import type { Door } from '../world/types';
 import type { World } from '../world/world';
@@ -227,22 +227,61 @@ function land(world: World, x: number, y: number, t: { alive: boolean; weapon: {
   emitSound(world, 'weapondrop', x, y, 110, 0, false);
 }
 
-/** 転倒して滑っている敵の更新。ぶつかった敵も巻き込む */
-export function updateKnockdownSlide(world: World): void {
+/**
+ * 転倒して滑っている敵の更新。ぶつかった敵も巻き込む。
+ *
+ * 滑りが止まったあとは這って逃げる。
+ * 這われることで「倒したがまだ死んでいない相手」が画面の中で動き続け、
+ * とどめを刺すには追いかける必要が出る。血の跡がそのまま道になる。
+ */
+export function updateKnockdownSlide(world: World, dt: number): void {
+  const p = world.player;
+
   for (const e of world.enemies) {
     if (!e.alive || e.knockdownTimer <= 0) continue;
     const speed = Math.hypot(e.vx, e.vy);
-    if (speed < 20) continue;
 
-    for (const o of world.enemies) {
-      if (o === e || !o.alive || o.knockdownTimer > 0) continue;
-      if (dist2(e.x, e.y, o.x, o.y) > (e.radius + o.radius + 2) ** 2) continue;
-      const a = Math.atan2(o.y - e.y, o.x - e.x);
-      knockdown(world, o, a, speed * 0.55);
+    if (e.pinned) {
+      e.crawling = false;
+      continue;
     }
 
-    if (speed > 120) {
-      world.events.emitFx('impact', e.x, e.y, Math.atan2(e.vy, e.vx), 0.4);
+    if (speed >= 20) {
+      // まだ滑っている
+      e.crawling = false;
+      for (const o of world.enemies) {
+        if (o === e || !o.alive || o.knockdownTimer > 0) continue;
+        if (dist2(e.x, e.y, o.x, o.y) > (e.radius + o.radius + 2) ** 2) continue;
+        const a = Math.atan2(o.y - e.y, o.x - e.x);
+        knockdown(world, o, a, speed * 0.55);
+      }
+      if (speed > 120) {
+        world.events.emitFx('impact', e.x, e.y, Math.atan2(e.vy, e.vx), 0.4);
+      }
+      continue;
+    }
+
+    // ---- 這う ----
+    e.crawling = true;
+    const away = Math.atan2(e.y - p.y, e.x - p.x);
+    const s = T.enemy.crawlSpeed;
+    const res = moveCircle(
+      e.x,
+      e.y,
+      e.radius,
+      Math.cos(away) * s * dt,
+      Math.sin(away) * s * dt,
+      world.moveBlockers,
+    );
+    e.x = res.x;
+    e.y = res.y;
+    // 進む向きを向く。倒れた絵のまま滑るより、這っているように見える
+    e.angle = away;
+
+    e.bleedTimer -= dt;
+    if (e.bleedTimer <= 0) {
+      e.bleedTimer = T.enemy.crawlBleedInterval;
+      world.events.emitFx('bleed', e.x, e.y, away + Math.PI, 1);
     }
   }
 }
