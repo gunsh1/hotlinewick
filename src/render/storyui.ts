@@ -218,6 +218,6 @@ export function drawRuleBroken(ctx: CanvasRenderingContext2D, text: string): voi
   rows.forEach((r, i) => {
     drawJpText(ctx, r, W / 2, H / 2 - 4 + i * jpLineHeight(14), TEXT, 14, 'center');
   });
-  drawJpText(ctx, 'R でやり直す', W / 2, H / 2 + 46, HINT, 12, 'center');
+  drawJpText(ctx, 'クリックでやり直す', W / 2, H / 2 + 46, HINT, 12, 'center');
   ctx.restore();
 }

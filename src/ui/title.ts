@@ -1,23 +1,24 @@
 /**
  * タイトルとメニュー。
  *
- * 見た目は Hotline Miami のタイトル画面に寄せてある。
+ * 画は Hotline Miami のピンクとヤシではなく、**John Wick 側の世界**に寄せてある。
  *
- *   - 上がショッキングピンク、下が黒へ落ちる縦のグラデーション
- *   - ヤシの木のシルエットが数本、奥行き違いで並ぶ
- *   - ロゴは傾けて、シアンと赤にずらした三重描き（色ずれ）
- *   - 項目はカタカナで縦に並べ、選択中だけ明滅する
+ *   黒 / 濡れた舗道 / 遠い街の灯 / コンチネンタルの金 / 血の赤
  *
- * 色ずれは「安いブラウン管に映したビデオ」の記憶そのもので、
- * この一手だけで画面全体がレトロゲームの側に寄る。
- * ロゴを水平のまま置くと途端に整って見えてしまうので、必ず傾ける。
+ * ネオンで飾らない。光源はふたつだけで、上から降る雨と、
+ * 下から差すホテルの金色の光。その間に真っ黒な帯があり、
+ * 文字はその上に置く。傾けない。整った直線のまま置くことが、
+ * 「高い店」と「決まった手順」の register になる。
+ *
+ * 文字は太らせる。二値化した 1px のグリフをそのまま拡大しても
+ * 線は細いままで、大きいのに弱い字になる。
  *
  * 画面は 3 枚ある：メインメニュー / チャプター選択 / 操作説明。
  * 7 章あるので、続きから始められないと通しで遊べない。
  */
 
 import { CAMPAIGN } from '../levels/campaign';
-import { drawJpText, jpTextWidth } from '../render/jpfont';
+import { drawJpText, drawJpTextBold, jpTextWidth } from '../render/jpfont';
 import { drawText, textWidth } from '../render/font';
 import type { Input } from '../core/input';
 import type { Theme } from '../levels/schema';
@@ -31,11 +32,20 @@ type Page = 'main' | 'chapters' | 'controls';
 
 interface MenuItem {
   label: string;
-  /** 選べない項目は灰色で出す（未到達など） */
+  /** 選べない項目は沈めて出す（未到達など） */
   enabled: boolean;
   /** 右端に出す補足 */
   note?: string;
 }
+
+// ---- 配色。ネオンを使わず、金と血と鋼だけで組む ----
+const INK = '#050509';
+const STEEL = '#dfe4ee';
+const STEEL_DIM = '#5d6472';
+const STEEL_OFF = '#2e323c';
+const GOLD = '#d2a044';
+const GOLD_HI = '#ffdc96';
+const BLOOD = '#8e1220';
 
 const CONTROLS: [string, string][] = [
   ['いどう', 'WASD'],
@@ -45,11 +55,11 @@ const CONTROLS: [string, string][] = [
   ['おとす', 'みぎクリックながおし'],
   ['とどめ / にんげんだて', 'SPACE'],
   ['ぶきのもちかえ', '1 / 2'],
+  ['リロード', 'R / E'],
+  ['スーツガード', 'Q ながおし'],
   ['ドアキック', 'ドアにあるいてぶつかる'],
   ['とおくをみる / かいわをとばす', 'SHIFT'],
-  ['スーツガード', 'Q ながおし'],
-  ['リロード / サービス', 'E'],
-  ['やりなおす / ポーズ', 'R / ESC'],
+  ['やりなおす / ポーズ', 'BACKSPACE / ESC'],
 ];
 
 export class TitleScreen {
@@ -180,152 +190,254 @@ export class TitleScreen {
     this.drawBackdrop(ctx, W, H);
     this.drawLogo(ctx, W, H);
 
-    if (this.page === 'controls') this.drawControls(ctx, W, H, theme);
+    if (this.page === 'controls') this.drawControls(ctx, W, H);
     else this.drawMenu(ctx, W, H);
 
+    void theme;
     ctx.restore();
   }
 
-  /** ピンクから黒へ落ちる空と、ヤシの木 */
+  /**
+   * 夜、雨、遠い街、そして下から差すホテルの光。
+   * 上下から光が来て、真ん中が最も暗い。文字はその暗い帯に置く。
+   */
   private drawBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number): void {
-    // グラデーションは帯で置く。滑らかにするとドット絵から浮く
-    const bands = 26;
+    ctx.fillStyle = INK;
+    ctx.fillRect(0, 0, W, H);
+
+    // 上：夜空。冷たい青がわずかに残っている
+    const bands = 22;
     for (let i = 0; i < bands; i++) {
       const t = i / (bands - 1);
-      const r = Math.round(214 - 200 * t * t);
-      const g = Math.round(20 - 18 * t);
-      const b = Math.round(96 - 84 * t * t);
-      ctx.fillStyle = `rgb(${r},${g},${b})`;
-      ctx.fillRect(0, Math.floor((H * i) / bands), W, Math.ceil(H / bands) + 1);
+      const k = Math.max(0, 1 - t * 2.4);
+      ctx.fillStyle = `rgb(${Math.round(10 + 14 * k)},${Math.round(14 + 22 * k)},${Math.round(24 + 40 * k)})`;
+      ctx.fillRect(0, Math.floor((H * 0.55 * i) / bands), W, Math.ceil((H * 0.55) / bands) + 1);
     }
 
-    // ヤシの木。
-    // 背が高いものほど手前で明るい。中央付近は文字が乗るので必ず暗く落とす
-    const trees: [number, number, string][] = [
-      [0.04, 0.95, 'rgba(255,110,190,0.26)'],
-      [0.17, 0.72, 'rgba(255,80,175,0.17)'],
-      [0.3, 0.88, 'rgba(255,100,185,0.13)'],
-      [0.48, 0.62, 'rgba(255,70,165,0.1)'],
-      [0.63, 0.8, 'rgba(255,90,180,0.12)'],
-      [0.82, 0.7, 'rgba(255,80,175,0.18)'],
-      [0.97, 0.98, 'rgba(255,120,200,0.28)'],
-    ];
-    for (const [fx, fh, col] of trees) {
-      palm(ctx, Math.round(W * fx), H + 6, Math.round(H * fh), col);
-    }
+    // 遠い街の輪郭。窓の灯りだけが金色に残る
+    this.drawSkyline(ctx, W, Math.round(H * 0.5));
 
-    // 走査帯。ゆっくり下から上へ流れる
-    ctx.globalAlpha = 0.06;
-    ctx.fillStyle = '#ffffff';
-    for (let i = 0; i < 5; i++) {
-      const y = (H + 60 - ((this.age * 26 + i * 74) % (H + 120))) | 0;
-      ctx.fillRect(0, y, W, 10);
+    // 下：コンチネンタルの光が濡れた舗道に落ちている
+    const floorY = Math.round(H * 0.6);
+    for (let y = floorY; y < H; y++) {
+      const t = (y - floorY) / (H - floorY);
+      const g = Math.pow(t, 1.6);
+      ctx.fillStyle = `rgb(${Math.round(8 + 78 * g)},${Math.round(7 + 54 * g)},${Math.round(10 + 20 * g)})`;
+      ctx.fillRect(0, y, W, 1);
+    }
+    // 舗道の反射。横に伸びた金の帯を疎らに置く
+    for (let i = 0; i < 26; i++) {
+      const y = floorY + Math.floor(((i * 37) % 100) / 100 * (H - floorY));
+      const t = (y - floorY) / (H - floorY);
+      const w = Math.round(20 + ((i * 53) % 90) * t);
+      const x = (i * 97) % W;
+      ctx.globalAlpha = 0.05 + 0.11 * t;
+      ctx.fillStyle = i % 5 === 0 ? BLOOD : GOLD;
+      ctx.fillRect(x, y, w, 1);
     }
     ctx.globalAlpha = 1;
+
+    // 雨。斜めに、細く、途切れながら
+    ctx.fillStyle = '#9fb4cc';
+    for (let i = 0; i < 130; i++) {
+      const speed = 300 + (i % 9) * 60;
+      const x = (i * 89) % (W + 40);
+      const y = ((i * 47 + this.age * speed) % (H + 40)) - 20;
+      const len = 4 + (i % 4) * 3;
+      ctx.globalAlpha = 0.1 + (i % 3) * 0.07;
+      for (let k = 0; k < len; k++) {
+        ctx.fillRect(Math.round(x - k * 0.5), Math.round(y - k * 2), 1, 1);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // 中央の暗い帯。ここに文字が乗る
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, 'rgba(3,3,6,0)');
+    g.addColorStop(0.42, 'rgba(3,3,6,0.82)');
+    g.addColorStop(0.72, 'rgba(3,3,6,0.72)');
+    g.addColorStop(1, 'rgba(3,3,6,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  /** 遠景のビル。窓は数えるほどしか点いていない */
+  private drawSkyline(ctx: CanvasRenderingContext2D, W: number, baseY: number): void {
+    let x = -10;
+    let i = 0;
+    while (x < W + 10) {
+      const w = 16 + ((i * 31) % 26);
+      const h = 24 + ((i * 53) % 78);
+      ctx.fillStyle = '#0a0d16';
+      ctx.fillRect(x, baseY - h, w, h);
+      ctx.fillStyle = '#141a28';
+      ctx.fillRect(x, baseY - h, w, 1);
+      // 窓
+      for (let wy = baseY - h + 4; wy < baseY - 4; wy += 6) {
+        for (let wx = x + 3; wx < x + w - 3; wx += 5) {
+          if ((wx * 7 + wy * 13 + i * 29) % 11 > 8) {
+            ctx.fillStyle = (wx + wy) % 3 === 0 ? '#8a6a28' : '#3a3f52';
+            ctx.fillRect(wx, wy, 2, 2);
+          }
+        }
+      }
+      x += w + 3;
+      i++;
+    }
   }
 
   /**
-   * 傾けた色ずれロゴ。
-   * 一覧を出している間は小さくする。7 章ぶんの行が入らなくなるため
+   * ロゴ。
+   * HOTLINE は鋼、WICK は金。どちらも太らせ、真っ黒の縁で締める。
+   * 上下に細い金の罫を一本ずつ入れると、そこで画が「店」になる。
    */
   private drawLogo(ctx: CanvasRenderingContext2D, W: number, H: number): void {
     const big = this.page === 'main';
     const scale = big ? (W >= 420 ? 5 : 4) : 3;
-    const cx = W / 2;
-    const cy = Math.round(H * (big ? 0.22 : 0.11));
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(-0.05);
+    const cx = Math.round(W / 2);
+    const top = Math.round(H * (big ? 0.09 : 0.04));
 
     const w1 = textWidth('HOTLINE', scale);
-    // ずらした三重描き。赤 → シアン → 白の順で重ねる
-    const layers: [number, number, string][] = [
-      [4, 5, '#12060f'],
-      [3, 3, '#ff1f4a'],
-      [-2, -2, '#22d8e0'],
-      [0, 0, '#4ff0f4'],
-    ];
-    for (const [dx, dy, col] of layers) {
-      drawText(ctx, 'HOTLINE', dx - w1 / 2, dy - scale * 7, col, scale);
-    }
     const w2 = textWidth('WICK', scale);
-    for (const [dx, dy, col] of layers) {
-      drawText(ctx, 'WICK', dx - w2 / 2 + Math.round(w1 * 0.24), dy + 2, col, scale);
-    }
-    ctx.restore();
+    const wide = Math.max(w1, w2);
+    const h1 = 7 * scale;
+
+    // 上下の罫
+    const ruleW = wide + scale * 8;
+    ctx.fillStyle = GOLD;
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(cx - ruleW / 2, top - scale - 2, ruleW, 1);
+    ctx.fillRect(cx - ruleW / 2, top + h1 * 2 + scale + 4, ruleW, 1);
+    ctx.globalAlpha = 1;
+
+    heavy(ctx, 'HOTLINE', cx, top, STEEL, scale);
+    heavy(ctx, 'WICK', cx, top + h1 + scale, GOLD_HI, scale, GOLD);
+
+    void w2;
 
     if (big) {
       const sub = 'ガンフー・アクション';
-      drawJpText(ctx, sub, cx, cy + scale * 8 + 4, 'rgba(255,220,240,0.75)', 10, 'center');
+      drawJpTextBold(ctx, sub, cx, top + h1 * 2 + scale + 10, STEEL_DIM, 10, 'center');
     }
   }
 
   private drawMenu(ctx: CanvasRenderingContext2D, W: number, H: number): void {
     const items = this.items();
     const chapters = this.page === 'chapters';
-    const lh = chapters ? 16 : 19;
+    const lh = chapters ? 17 : 19;
     const size = chapters ? 12 : 15;
 
     // 一覧が画面に収まらないと選べない章が出るので、
     // 下端から積み上げて上限を決める
-    const bottom = H - 28;
-    const top = Math.min(Math.round(H * 0.48), bottom - items.length * lh);
+    const bottom = H - 20;
+    const top = Math.min(Math.round(H * 0.52), bottom - items.length * lh);
+    const cx = Math.round(W / 2);
 
     if (chapters) {
-      drawJpText(ctx, 'チャプターせんたく', W / 2, top - 20, '#ffd24a', 12, 'center');
+      drawJpTextBold(ctx, 'チャプターせんたく', cx, top - 22, GOLD, 12, 'center');
     }
 
     items.forEach((it, i) => {
       const y = top + i * lh;
       const sel = i === this.index;
-      const blink = sel ? 0.62 + 0.38 * Math.sin(this.age * 7) : 1;
+      const w = jpTextWidth(it.label, size);
 
-      let col = '#4ff0f4';
-      if (!it.enabled) col = '#7a4a6a';
-      else if (sel) col = '#ffffff';
+      let col = STEEL_DIM;
+      if (!it.enabled) col = STEEL_OFF;
+      else if (sel) col = GOLD_HI;
 
-      ctx.globalAlpha = blink;
-      // 選択中は色ずれの影を厚くして、視線が必ずそこに行くようにする
       if (sel && it.enabled) {
-        drawJpText(ctx, it.label, W / 2 + 2, y + 2, '#ff1f4a', size, 'center');
+        // 選択中の帯。黒く沈めてから金の目印を左右に置く
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(cx - w / 2 - 20, y - 3, w + 40, size + 6);
+        ctx.fillStyle = GOLD;
+        const blink = 0.55 + 0.45 * Math.sin(this.age * 6);
+        ctx.globalAlpha = blink;
+        ctx.fillRect(cx - w / 2 - 14, y + 3, 5, 5);
+        ctx.fillRect(cx + w / 2 + 9, y + 3, 5, 5);
+        ctx.globalAlpha = 1;
+        // 影を落としてから本体を置く。太い字ほど下に影が要る
+        drawJpTextBold(ctx, it.label, cx + 1, y + 2, INK, size, 'center', 1);
       }
-      drawJpText(ctx, it.label, W / 2, y, col, size, 'center');
-      ctx.globalAlpha = 1;
+      drawJpTextBold(ctx, it.label, cx, y, col, size, 'center', 1);
 
       if (it.note) {
-        const nx = W / 2 + Math.round(jpTextWidth(it.label, size) / 2) + 10;
-        drawJpText(ctx, it.note, nx, y + 3, it.enabled ? '#ffb0d8' : '#6a3a58', 10);
+        const nx = cx + Math.round(w / 2) + 22;
+        drawJpText(ctx, it.note, nx, y + 4, it.enabled ? GOLD : STEEL_OFF, 10);
       }
     });
 
     const hint = '↑↓ でえらぶ    クリックできめる';
-    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(this.age * 3);
-    drawJpText(ctx, hint, W / 2, H - 18, '#ffd0e8', 10, 'center');
+    ctx.globalAlpha = 0.45 + 0.3 * Math.sin(this.age * 2.6);
+    drawJpText(ctx, hint, cx, H - 16, STEEL_DIM, 10, 'center');
     ctx.globalAlpha = 1;
   }
 
-  private drawControls(ctx: CanvasRenderingContext2D, W: number, H: number, theme: Theme): void {
-    const bw = Math.min(W - 40, 340);
-    const bh = CONTROLS.length * 13 + 34;
+  private drawControls(ctx: CanvasRenderingContext2D, W: number, H: number): void {
+    const bw = Math.min(W - 40, 350);
+    const bh = CONTROLS.length * 14 + 34;
     const x = Math.round(W / 2 - bw / 2);
-    const y = Math.round(H * 0.4);
+    const y = Math.round(H * 0.36);
 
-    ctx.fillStyle = 'rgba(8,4,12,0.9)';
+    ctx.fillStyle = 'rgba(3,3,7,0.94)';
     ctx.fillRect(x, y, bw, bh);
-    ctx.fillStyle = theme.accent;
+    ctx.fillStyle = GOLD;
+    ctx.globalAlpha = 0.7;
     ctx.fillRect(x, y, bw, 1);
     ctx.fillRect(x, y + bh - 1, bw, 1);
+    ctx.globalAlpha = 1;
 
     CONTROLS.forEach(([k, v], i) => {
-      const ly = y + 8 + i * 13;
-      drawJpText(ctx, k, x + 8, ly, '#f0ecf8', 10);
-      drawJpText(ctx, v, x + bw - 8 - jpTextWidth(v, 10), ly, '#4ff0f4', 10);
+      const ly = y + 9 + i * 14;
+      drawJpText(ctx, k, x + 10, ly, STEEL, 10);
+      drawJpText(ctx, v, x + bw - 10 - jpTextWidth(v, 10), ly, GOLD, 10);
     });
 
-    ctx.globalAlpha = 0.62 + 0.38 * Math.sin(this.age * 7);
-    drawJpText(ctx, 'もどる', W / 2, y + bh + 8, '#ffffff', 13, 'center');
+    ctx.globalAlpha = 0.6 + 0.4 * Math.sin(this.age * 6);
+    drawJpTextBold(ctx, 'もどる', W / 2, y + bh + 10, GOLD_HI, 13, 'center');
     ctx.globalAlpha = 1;
+  }
+}
+
+/**
+ * 太らせた英字。
+ *
+ * ビットマップフォントを拡大しただけでは、大きさのわりに線が細い。
+ * 3x3 にずらして重ねて線を太らせ、その外側に黒を回して締める。
+ * @param under 本体の下に敷く色。金の下に濃い金を敷くと厚みが出る
+ */
+function heavy(
+  ctx: CanvasRenderingContext2D,
+  s: string,
+  cx: number,
+  y: number,
+  color: string,
+  scale: number,
+  under?: string,
+): void {
+  const w = textWidth(s, scale);
+  const x = Math.round(cx - w / 2);
+  const spread = 2;
+
+  // 黒の縁。太らせる幅より 1px 外まで回す
+  for (let dy = -1; dy <= spread + 1; dy++) {
+    for (let dx = -1; dx <= spread + 1; dx++) {
+      drawText(ctx, s, x + dx, y + dy, INK, scale);
+    }
+  }
+  // 赤い落ち影。John Wick 側の画で唯一の彩度
+  drawText(ctx, s, x + spread + 2, y + spread + 3, BLOOD, scale);
+
+  if (under) {
+    for (let dy = 0; dy <= spread; dy++) {
+      for (let dx = 0; dx <= spread; dx++) drawText(ctx, s, x + dx, y + dy, under, scale);
+    }
+    // 上端だけ明るく残す
+    for (let dx = 0; dx <= spread; dx++) drawText(ctx, s, x + dx, y, color, scale);
+    return;
+  }
+  for (let dy = 0; dy <= spread; dy++) {
+    for (let dx = 0; dx <= spread; dx++) drawText(ctx, s, x + dx, y + dy, color, scale);
   }
 }
 
@@ -337,50 +449,4 @@ function step(items: MenuItem[], from: number, dir: number): number {
     if (items[j].enabled) return j;
   }
   return from;
-}
-
-/**
- * ヤシの木のシルエット。
- *
- * 葉は付け根から扇状に出したあと、**全部の葉を必ず垂らす**。
- * 真上へ伸びる葉を一本でも残すと、木ではなく蜘蛛の脚に見える。
- * 垂れ幅は葉の長さに比例させ、向きには依存させない。
- */
-function palm(ctx: CanvasRenderingContext2D, x: number, baseY: number, h: number, color: string): void {
-  ctx.fillStyle = color;
-  const trunk = h * 0.8;
-  const bend = h * 0.09;
-
-  for (let i = 0; i < trunk; i++) {
-    const t = i / trunk;
-    const tx = x + Math.sin(t * 1.5) * bend;
-    const w = Math.max(2, Math.round(6 * (1 - t * 0.5)));
-    ctx.fillRect(Math.round(tx), Math.round(baseY - i), w, 1);
-  }
-
-  const topX = x + Math.sin(1.5) * bend + 1;
-  const topY = baseY - trunk;
-  const fronds = 9;
-  const len = h * 0.2;
-
-  for (let f = 0; f < fronds; f++) {
-    // 真横と真上は避ける。両端を少し内側に寄せると房らしくなる
-    const t = f / (fronds - 1);
-    // 長さと角度を葉ごとにずらす。全部同じだと傘に見える
-    const jitter = Math.sin(f * 2.7) * 0.18;
-    const a = Math.PI + 0.28 + t * (Math.PI - 0.56) + jitter;
-    const fl = len * (0.72 + 0.28 * Math.abs(Math.sin(f * 1.9)));
-    for (let s = 2; s < fl; s++) {
-      const p = s / fl;
-      const px = topX + Math.cos(a) * s;
-      // 出るときは上向き、先へ行くほど自重で落ちる
-      const py = topY + Math.sin(a) * s * 0.55 + p * p * fl * 1.25;
-      // 先端ほど細い
-      ctx.fillRect(Math.round(px), Math.round(py), p > 0.7 ? 1 : 2, 1);
-      // 葉のぎざぎざ
-      if (s % 4 === 0) ctx.fillRect(Math.round(px), Math.round(py) - 2, 1, 2);
-    }
-  }
-  // 実の房
-  ctx.fillRect(Math.round(topX) - 2, Math.round(topY) + 1, 5, 4);
 }

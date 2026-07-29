@@ -144,9 +144,17 @@ console.info(
     '  FINISH / HUMAN SHIELD  SPACE',
     '  DOOR KICK ............ walk into the door',
     '  LOOK / SKIP DIALOGUE   SHIFT',
-    '  PAUSE ................ ESC        RESTART  R',
-    '  SUIT GUARD ........... HOLD Q     RELOAD / LOBBY SERVICES  E',
+    '  SWAP WEAPON .......... 1 / 2',
+    '  RELOAD ............... R / E      LOBBY SERVICES  E',
+    '  SUIT GUARD ........... HOLD Q',
+    '  PAUSE ................ ESC        RESTART  BACKSPACE',
     '  F1 debug  F2 editor  F3 difficulty  F4 audio  F5 title  [ ] change area',
     `  difficulty: ${getDifficulty().name}`,
   ].join('\n'),
 );
+
+/**
+ * スモークテストと手元のデバッグから中身を覗くための足がかり。
+ * 読むためのもので、ここから状態を書き換えるのは試験の中だけにする。
+ */
+(window as unknown as { HW?: unknown }).HW = { game, input, loop };

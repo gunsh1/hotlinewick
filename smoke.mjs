@@ -196,6 +196,53 @@ await shot('37-editor');
 await page.keyboard.press('F2');
 await page.waitForTimeout(400);
 
+// ---- 入力の干渉 ----
+// 左クリックは撃つ・会話を送る・やり直す、と場面によって意味が変わる。
+// ある画面が使い切った一押しが、次の画面へ漏れて発砲にならないことを見る。
+const setSmg = () =>
+  page.evaluate(() => {
+    const w = window.HW.game.world;
+    w.player.weapon = { id: 'smg', ammo: 26, spareMags: 1 };
+    return w.player.weapon.ammo;
+  });
+const ammo = () => page.evaluate(() => window.HW.game.world.player.weapon.ammo);
+
+// 第二章の玄関ホール。最初に撃てるようになる場面
+await page.evaluate(() => window.HW.game.startMission(1));
+await page.waitForTimeout(300);
+await advance(12);
+await page.waitForTimeout(300);
+
+await setSmg();
+// 押しっぱなしで連射されることをまず確かめる（前提の確認）
+await page.mouse.down();
+await page.waitForTimeout(400);
+const firing = await ammo();
+
+// 押したまま、やり直す
+await page.keyboard.press('Backspace');
+await page.waitForTimeout(400);
+await setSmg();
+await page.waitForTimeout(400);
+const heldAfterRestart = await ammo();
+
+// 指を離してから押し直せば、また撃てる
+await page.mouse.up();
+await page.waitForTimeout(120);
+await page.mouse.down();
+await page.waitForTimeout(400);
+const afterRelease = await ammo();
+await page.mouse.up();
+await shot('39-input');
+
+// ---- クリアはクリックを要求せず、勝手に次へ行く ----
+const areaBefore = await page.evaluate(() => window.HW.game.areaIndex);
+await page.evaluate(() => {
+  window.HW.game.world.cleared = true;
+});
+await page.waitForTimeout(2600);
+const areaAfter = await page.evaluate(() => window.HW.game.areaIndex);
+
 // ---- ロビーのサービス ----
 await page.keyboard.press('F5');
 await page.waitForTimeout(400);
@@ -236,6 +283,26 @@ for (const e of errors) console.log('  ' + e);
 let ok = errors.length === 0;
 if (stats.litRatio < 0.3) {
   console.log('FAIL: 画面がほぼ真っ黒（描画されていない）');
+  ok = false;
+}
+
+console.log('AMMO     ', JSON.stringify({ firing, heldAfterRestart, afterRelease }));
+if (firing >= 26) {
+  console.log('FAIL: 押しっぱなしで撃てていない（この試験の前提が崩れている）');
+  ok = false;
+}
+if (heldAfterRestart < 26) {
+  console.log('FAIL: やり直しに使ったクリックがそのまま発砲に化けている');
+  ok = false;
+}
+if (afterRelease >= 26) {
+  console.log('FAIL: 押し直しても撃てない（入力を飲みっぱなし）');
+  ok = false;
+}
+
+console.log('CLEAR    ', JSON.stringify({ areaBefore, areaAfter }));
+if (areaAfter === areaBefore) {
+  console.log('FAIL: クリアしても次のエリアへ進まない');
   ok = false;
 }
 

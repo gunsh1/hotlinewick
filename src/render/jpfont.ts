@@ -151,6 +151,30 @@ export function drawJpText(
   ctx.imageSmoothingEnabled = prev;
 }
 
+/**
+ * 太字。
+ *
+ * 二値化した 1px のグリフをそのまま拡大すると、大きくしても線は細いままで、
+ * 大きいのに弱い字になる。1px ずつずらして重ね、線そのものを太らせる。
+ * @param weight 太らせる量（px）。1 で線が 2px になる
+ */
+export function drawJpTextBold(
+  ctx: CanvasRenderingContext2D,
+  s: string,
+  x: number,
+  y: number,
+  color: string,
+  size = JP_SIZE,
+  align: JpAlign = 'left',
+  weight = 1,
+): void {
+  for (let dy = 0; dy <= weight; dy++) {
+    for (let dx = 0; dx <= weight; dx++) {
+      drawJpText(ctx, s, x + dx, y + dy, color, size, align);
+    }
+  }
+}
+
 /** 縁取り付き。明るい床の上に直接出す時に使う */
 export function drawJpTextOutlined(
   ctx: CanvasRenderingContext2D,

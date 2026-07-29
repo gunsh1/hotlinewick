@@ -147,6 +147,19 @@ export class Game {
     return started;
   }
 
+  /**
+   * やり直したいか。
+   * 死亡中と掟破りの後だけ、R とクリックもやり直しに使える。
+   * 生きている間は Backspace だけ（R はリロード）。
+   */
+  private wantsRetry(): boolean {
+    return (
+      this.input.wasPressed('restart') ||
+      this.input.wasPressed('reload') ||
+      this.input.wasPressed('attack')
+    );
+  }
+
   private persist(): void {
     this.save.unlocked = Math.max(this.save.unlocked, this.missionIndex);
     this.save.coins = this.coins;
@@ -159,6 +172,10 @@ export class Game {
 
   startArea(resetRetries = true): void {
     const data = this.level;
+    // 場面を始めるのに使った一押し（やり直しのクリック、メニューの決定）が
+    // そのまま開始直後の発砲にならないようにする。
+    // ここに一箇所置けば、やり直し・次のエリア・章の開始が全部通る
+    this.input.swallow('attack', 'interact', 'action');
     // 同じエリアは同じ乱数で始める。「さっきと同じことをしたのに結果が違う」を減らす
     loadLevel(this.world, data, 1000 + this.areaIndex * 37 + this.missionIndex * 911);
     this.applyPurchases();
@@ -183,7 +200,10 @@ export class Game {
     this.fadeSpeed = 0;
 
     this.script.load(data.script);
-    if (data.card) this.card.start(data.card);
+    // 幕間のカードはそのエリアへ初めて入った時だけ。
+    // 死ぬたびに読まされると、このゲームの生命線である
+    // 「死んで即やり直す」のテンポが丸ごと死ぬ
+    if (data.card && resetRetries) this.card.start(data.card);
     if (data.introDialogue) this.startDialogue(data.introDialogue, false);
 
     // 場面ごとの曲。同じテーマでも入口の廊下とダンスフロアは別の音
@@ -263,6 +283,10 @@ export class Game {
     // ---- タイトル ----
     if (this.title.active) {
       const r = this.title.update(this.input, dt);
+      if (r.kind !== 'none') {
+        // 決定に使った一押しを飲む。指を離すまで下へは届かない
+        this.input.swallow('attack', 'action');
+      }
       if (r.kind === 'start') this.startMission(r.mission);
       else if (r.kind === 'toggleAudio') this.toggleAudio();
       return;
@@ -287,51 +311,63 @@ export class Game {
 
     // ---- ポーズ中は世界を止める（クリックで復帰）----
     if (this.paused) {
-      if (this.input.locked || this.input.wasPressed('attack')) this.paused = false;
+      if (this.input.locked || this.input.wasPressed('attack')) {
+        this.paused = false;
+        this.input.swallow('attack');
+      }
       return;
     }
 
     // ---- 幕間のカード。世界は完全に止まる ----
     if (this.card.active) {
       this.card.update(dt, this.input);
+      // 閉じた一押しがそのまま射撃にならないようにする
+      if (!this.card.active) this.input.swallow('attack', 'action');
       return;
     }
 
     // ---- 会話。世界は完全に止まる ----
     if (this.dialogue.active) {
       this.dialogue.update(dt, this.input);
+      if (!this.dialogue.active) this.input.swallow('attack', 'action');
       return;
     }
 
     // ---- 掟を破った。失敗として扱う ----
     if (w.ruleBroken) {
-      if (this.input.wasPressed('restart') || this.input.wasPressed('attack')) this.restartArea();
+      if (this.wantsRetry()) this.restartArea();
       return;
     }
 
-    // ---- リトライ ----
+    // ---- 自分からのやり直し（Backspace）----
     if (this.input.wasPressed('restart')) {
       this.restartArea();
       return;
     }
     if (!w.player.alive) {
       this.deathDelay += dt;
-      if (this.deathDelay >= T.player.deathInputDelay && this.input.wasPressed('attack')) {
+      // 死んだ後だけは R でもクリックでも戻れる。
+      // ここは一秒でも早くやり直せることの方が大事
+      if (this.deathDelay >= T.player.deathInputDelay && this.wantsRetry()) {
         this.restartArea();
         return;
       }
     }
 
     // ---- クリア後 ----
+    // 「AREA CLEAR」を出してクリック待ちにはしない。
+    // 全滅させて出口まで歩いた時点で意思は示されているので、
+    // そこからもう一度クリックを要求するのは確認のための確認になる。
+    // 暗転して勝手に次へ行く。
     if (w.cleared) {
       this.clearDelay += dt;
       const outro = this.level.outroDialogue;
-      if (outro && this.clearDelay > 0.5 && this.startDialogue(outro, false)) return;
-      if (this.clearDelay > 0.8 && this.input.wasPressed('attack')) {
-        this.nextArea();
-        return;
+      if (outro && this.clearDelay > 0.4 && this.startDialogue(outro, false)) return;
+      if (this.fadeTo !== 1) {
+        this.fadeTo = 1;
+        this.fadeSpeed = 1 / 0.5;
       }
-      if (this.clearDelay > 6) {
+      if (this.clearDelay > 1.4) {
         this.nextArea();
         return;
       }
@@ -377,7 +413,8 @@ export class Game {
     if (w.pendingDialogue) {
       const req = w.pendingDialogue;
       w.pendingDialogue = null;
-      this.startDialogue(req.id, req.force);
+      // 話しかけるのに使った一押しで、開いた会話がいきなり 1 行進まないように
+      if (this.startDialogue(req.id, req.force)) this.input.swallow('attack', 'action');
     }
 
     // コンボ

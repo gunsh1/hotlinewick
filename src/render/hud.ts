@@ -191,22 +191,13 @@ export function drawHud(
   }
 
   // ---- 中央：状態表示 ----
+  // クリアの表示は持たない。全滅させて出口まで歩いた時点で意思は示されていて、
+  // そこからもう一度「進みますか」を聞くのは確認のための確認になる。
+  // 暗転がそのまま合図になる（game.ts が自動で次へ送る）
   if (!p.alive) {
     drawText(ctx, 'DEAD', W / 2, H / 2 - 18, '#ff2e4d', 5, 'center');
     drawJpText(ctx, 'R かクリックでやり直す', W / 2, H / 2 + 22, TEXT, 12, 'center');
-  } else if (world.cleared) {
-    drawText(ctx, 'AREA CLEAR', W / 2, H / 2 - 18, '#4affa0', 3, 'center');
-    drawText(
-      ctx,
-      `MAX COMBO ${world.maxCombo}   KILLS ${world.kills}`,
-      W / 2,
-      H / 2 + 10,
-      TEXT,
-      1,
-      'center',
-    );
-    drawJpText(ctx, 'クリックで進む', W / 2, H / 2 + 24, DIM, 12, 'center');
-  } else if (info.needsClick) {
+  } else if (info.needsClick && !world.cleared) {
     // ポインタロックが外れている
     const bw = 160;
     const bh = 28;
@@ -303,10 +294,11 @@ const HELP_LINES: [string, string][] = [
   ['ドアキック', 'ドアに歩いてぶつかる'],
   ['遠くを見る / 会話を飛ばす', 'SHIFT'],
   ['ポーズ', 'ESC'],
-  ['やり直す', 'R'],
   ['', ''],
+  ['リロード', 'R / E'],
   ['スーツガード', 'Q 長押し'],
-  ['リロード / ロビーのサービス', 'E'],
+  ['ロビーのサービス', 'E'],
+  ['やり直す', 'BACKSPACE'],
   ['', ''],
   ['デバッグ / エディタ', 'F1 / F2'],
   ['難易度 / 音', 'F3 / F4'],

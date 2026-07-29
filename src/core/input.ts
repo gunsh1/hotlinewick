@@ -28,11 +28,19 @@ export type ActionName =
   | 'look'
   /** Q：防弾スーツガード（企画書の John Wick 要素。元の一覧には無い追加分） */
   | 'guard'
-  /** E：リロード（同上） */
+  /** R / E：リロード（同上）。E はロビーのサービスも開く */
   | 'reload'
   /** 1 / 2：武器の持ち替え */
   | 'slot1'
   | 'slot2'
+  /**
+   * Backspace：自分からやり直す。
+   *
+   * 以前は R だったが、R は撃つゲームでは必ずリロードに割り当たっている。
+   * 弾を込めたつもりでステージが最初から始まるのが最悪なので、
+   * 自発的なやり直しは押し間違えようのない位置へ移した。
+   * 死んだ後・掟を破った後だけは R でもクリックでもやり直せる。
+   */
   | 'restart'
   | 'pause'
   | 'debug'
@@ -52,11 +60,12 @@ const KEY_MAP: Record<string, ActionName> = {
   ShiftRight: 'look',
   KeyQ: 'guard',
   KeyE: 'reload',
+  KeyR: 'reload',
   Digit1: 'slot1',
   Numpad1: 'slot1',
   Digit2: 'slot2',
   Numpad2: 'slot2',
-  KeyR: 'restart',
+  Backspace: 'restart',
   Escape: 'pause',
   F1: 'debug',
   F2: 'editor',
@@ -68,6 +77,15 @@ export class Input {
   private releasedBuffer = new Set<ActionName>();
   private pressed = new Set<ActionName>();
   private released = new Set<ActionName>();
+  /**
+   * 「押されているが、無かったことにする」もの。
+   *
+   * 左クリックは撃つ・話す・会話を送る・やり直す・ポインタを掴む、と
+   * 場面によって別の意味を持つ。ある画面がその一押しを使い切ったのに
+   * 次の画面へそのまま渡すと、会話を閉じた瞬間に発砲する、といった
+   * 事故が必ず起きる。使い切った側がここへ入れ、**指を離すまで無効**にする。
+   */
+  private swallowed = new Set<ActionName>();
 
   /** 照準カーソルの位置（表示キャンバスのピクセル座標） */
   cursorX = 0;
@@ -117,6 +135,7 @@ export class Input {
       if (!a) return;
       e.preventDefault();
       this.held.delete(a);
+      this.swallowed.delete(a);
       this.releasedBuffer.add(a);
     };
     const onMouseDown = (e: MouseEvent) => {
@@ -139,6 +158,7 @@ export class Input {
       if (!a) return;
       e.preventDefault();
       this.held.delete(a);
+      this.swallowed.delete(a);
       this.releasedBuffer.add(a);
     };
     const onMouseMove = (e: MouseEvent) => {
@@ -162,6 +182,7 @@ export class Input {
     const onBlur = () => {
       for (const a of this.held) this.releasedBuffer.add(a);
       this.held.clear();
+      this.swallowed.clear();
     };
     const onLockChange = () => {
       this.locked = document.pointerLockElement === this.canvas;
@@ -272,14 +293,29 @@ export class Input {
     this.releasedBuffer = new Set();
   }
 
+  /**
+   * その一押しを使い切ったことにする。指を離すまで下流には届かない。
+   *
+   * 会話を閉じた・メニューで決定した・ポーズを解いた、の直後に呼ぶ。
+   * 時間で解除する方式（0.2 秒無効にするなど）にすると、
+   * 押しっぱなしの連射武器では待った先でやはり暴発する。
+   */
+  swallow(...actions: ActionName[]): void {
+    for (const a of actions) {
+      this.swallowed.add(a);
+      this.pressed.delete(a);
+      this.pressedBuffer.delete(a);
+    }
+  }
+
   isDown(a: ActionName): boolean {
-    return this.held.has(a);
+    return this.held.has(a) && !this.swallowed.has(a);
   }
   wasPressed(a: ActionName): boolean {
-    return this.pressed.has(a);
+    return this.pressed.has(a) && !this.swallowed.has(a);
   }
   wasReleased(a: ActionName): boolean {
-    return this.released.has(a);
+    return this.released.has(a) && !this.swallowed.has(a);
   }
 
   moveVector(): { x: number; y: number } {
