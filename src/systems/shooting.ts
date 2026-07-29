@@ -10,6 +10,7 @@ import type { WeaponInstance } from '../world/types';
 import type { World } from '../world/world';
 import { breakRule } from './damage';
 import { emitSound } from './sound';
+import { CHEATS } from '../dev/cheats';
 
 /** Player / Enemy が構造的に満たすインターフェース */
 export interface Shooter {
@@ -55,7 +56,8 @@ export function tryFire(world: World, s: Shooter, fromPlayer: boolean): boolean 
   if (s.fireCooldown > 0 || s.reloadTimer > 0) return false;
   if (s.weapon.ammo <= 0) return false;
 
-  s.weapon.ammo--;
+  // 弾無限。減らさないだけにしておく。リロードの動作は残る
+  if (!(CHEATS.infiniteAmmo && fromPlayer)) s.weapon.ammo--;
 
   const diff = getDifficulty();
   const spreadMul = fromPlayer ? 1 : diff.spreadMul;

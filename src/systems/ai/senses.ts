@@ -13,6 +13,7 @@ import { lineOfSight } from '../../world/collision';
 import type { Enemy } from '../../world/types';
 import type { World } from '../../world/world';
 import { hearStrength } from '../sound';
+import { CHEATS } from '../../dev/cheats';
 
 export interface Senses {
   viewDistance: number;
@@ -31,6 +32,7 @@ export function sensesOf(_e: Enemy): Senses {
 export function canSeePlayer(world: World, e: Enemy): boolean {
   const p = world.player;
   if (!p.alive) return false;
+  if (CHEATS.ghost) return false;
 
   const s = sensesOf(e);
   const d2 = dist2(e.x, e.y, p.x, p.y);

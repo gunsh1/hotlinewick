@@ -44,7 +44,22 @@ export type ActionName =
   | 'restart'
   | 'pause'
   | 'debug'
-  | 'editor';
+  | 'editor'
+  /**
+   * チート。デバッグ表示を出している間だけ効く。
+   *
+   * 遊んでいる最中に使うキーとは重ねていない。押し間違えて無敵になると、
+   * そのあと何をしても手応えが無いのに理由が分からなくなる。
+   */
+  | 'devGod'
+  | 'devAmmo'
+  | 'devFreeze'
+  | 'devGhost'
+  | 'devKill'
+  | 'devWeapon'
+  | 'devCoins'
+  | 'devSlower'
+  | 'devFaster';
 
 const KEY_MAP: Record<string, ActionName> = {
   KeyW: 'up',
@@ -72,6 +87,16 @@ const KEY_MAP: Record<string, ActionName> = {
   // 手が離れない位置にもうひとつ用意しておく
   AltRight: 'debug',
   F2: 'editor',
+  // チート。ゲーム側で使っていないキーだけを選んである
+  KeyG: 'devGod',
+  KeyH: 'devAmmo',
+  KeyJ: 'devFreeze',
+  KeyL: 'devGhost',
+  KeyK: 'devKill',
+  KeyN: 'devWeapon',
+  KeyM: 'devCoins',
+  Comma: 'devSlower',
+  Period: 'devFaster',
 };
 
 export class Input {

@@ -15,6 +15,7 @@ import { createCorpse, createPickup } from '../entities/factory';
 import type { Bullet, Enemy } from '../world/types';
 import type { World } from '../world/world';
 import { emitSound } from './sound';
+import { CHEATS } from '../dev/cheats';
 
 export type DamageSource = 'bullet' | 'melee' | 'thrown' | 'doorkick' | 'finish' | 'flung';
 
@@ -153,6 +154,11 @@ export function killEnemy(
 export function killPlayer(world: World, impactAngle: number): void {
   const p = world.player;
   if (!p.alive) return;
+  // 無敵。当たったことは分かるように火花だけ出す
+  if (CHEATS.god) {
+    world.events.emitFx('suitHit', p.x, p.y, impactAngle, 1);
+    return;
+  }
   p.alive = false;
   p.deathTimer = 0;
   p.guarding = false;

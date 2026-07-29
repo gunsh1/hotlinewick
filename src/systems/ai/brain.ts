@@ -18,6 +18,7 @@ import { lineOfSight, moveCircle, raycastRects } from '../../world/collision';
 import type { Enemy, EnemyType } from '../../world/types';
 import type { World } from '../../world/world';
 import { canShoot, needsReload, startReload, tryFire, updateShooter } from '../shooting';
+import { CHEATS } from '../../dev/cheats';
 import { killPlayer, canGuardAbsorb } from '../damage';
 import { canSeePlayer, checkCorpses, friendInLineOfFire, processSounds } from './senses';
 import { shout } from './alert';
@@ -58,6 +59,8 @@ function paramsFor(type: EnemyType): TypeParams {
 }
 
 export function updateEnemies(world: World, dt: number): void {
+  // 配置と地形だけを見たい時のために、AI ごと止められるようにしてある
+  if (CHEATS.freezeAi) return;
   for (const e of world.enemies) {
     if (!e.alive) continue;
     updateEnemy(world, e, dt);

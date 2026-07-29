@@ -18,9 +18,6 @@ import { lineOfSight, raycastRects } from '../world/collision';
 import type { World } from '../world/world';
 import { debugCombatReason } from '../systems/ai/brain';
 import {
-  actionLabel,
-  attackLabel,
-  interactLabel,
   resolveAction,
   resolveAttack,
   resolveInteract,
@@ -30,6 +27,7 @@ import type { Camera } from './camera';
 import { hearStrength } from '../systems/sound';
 import { drawText, FONT_H } from './font';
 import { music } from '../audio/music';
+import { CHEATS, cheatLines } from '../dev/cheats';
 
 interface SoundEcho {
   x: number;
@@ -187,9 +185,9 @@ export function drawDebugPanel(
     `TIME     ${world.time.toFixed(1)}S SND${world.soundMul}`,
     `AIM      ${locked ? 'LOCKED' : 'CURSOR'}${world.looking ? ' LOOK' : ''}`,
     ``,
-    `LMB      ${attackLabel(resolveAttack(world))}`,
-    `RMB      ${interactLabel(resolveInteract(world))}`,
-    `SPACE    ${actionLabel(resolveAction(world))}`,
+    `LMB      ${resolveAttack(world).kind.toUpperCase()}`,
+    `RMB      ${resolveInteract(world).kind.toUpperCase()}`,
+    `SPACE    ${resolveAction(world).kind.toUpperCase()}`,
     ``,
     `WEAPON   ${p.weapon.id} ${p.weapon.ammo}/${p.weapon.spareMags}MAG`,
     `STOWED   ${p.stowed.id} (SLOT${p.slot + 1})`,
@@ -200,6 +198,7 @@ export function drawDebugPanel(
     `FINISH   ${p.finishId ? `ID${p.finishId} x${p.finishHits}` : '-'}`,
     `SHIELD   ${p.shieldId ? `ID${p.shieldId} ${p.shieldTimer.toFixed(1)}S HP${p.shieldHp}` : '-'}`,
     `COMBO    ${world.combo}/${world.maxCombo} ${world.score}PTS`,
+    `CHEATS   ${CHEATS.any ? CHEATS.labels.join(' ') : '-'}`,
   ];
 
   const w = 168;
@@ -217,5 +216,41 @@ export function drawDebugPanel(
   ctx.fillRect(x, y, 1, h);
   ctx.fillRect(x + w - 1, y, 1, h);
   lines.forEach((l, i) => drawText(ctx, l, x + 4, y + 4 + i * (FONT_H + 2), '#9fe8d8', 1));
+  ctx.restore();
+
+  drawCheatPanel(ctx, cam);
+}
+
+/**
+ * チートの一覧。
+ *
+ * 状態の表示とは別の枠に分けてある。同じ枠へ足すと画面から溢れるし、
+ * そもそも別のものなので、見た目でも分かれているほうがいい。
+ * 入っているものは赤くする。**自分で入れたことを忘れないように。**
+ */
+function drawCheatPanel(ctx: CanvasRenderingContext2D, cam: Camera): void {
+  const lines = cheatLines();
+  const w = 118;
+  const h = lines.length * (FONT_H + 2) + 14;
+  const x = 5;
+  // HUD の下帯（残弾）と武器の枠を避ける
+  const y = cam.viewH - h - 46;
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = 'rgba(10,3,6,0.9)';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = CHEATS.any ? '#e0303c' : '#4a2030';
+  ctx.fillRect(x, y, w, 1);
+  ctx.fillRect(x, y + h - 1, w, 1);
+  ctx.fillRect(x, y, 1, h);
+  ctx.fillRect(x + w - 1, y, 1, h);
+
+  drawText(ctx, 'CHEATS', x + 4, y + 4, CHEATS.any ? '#ff4a58' : '#8a5060', 1);
+  lines.forEach((l, i) => {
+    // ON のものだけ赤く。off は沈める
+    const on = l.includes('ON') || (l.startsWith(', .') && !l.endsWith('x1'));
+    drawText(ctx, l, x + 4, y + 14 + i * (FONT_H + 2), on ? '#ff8a70' : '#7a6a70', 1);
+  });
   ctx.restore();
 }

@@ -243,6 +243,35 @@ await page.evaluate(() => {
 await page.waitForTimeout(2600);
 const areaAfter = await page.evaluate(() => window.HW.game.areaIndex);
 
+// ---- チート ----
+// デバッグ表示を出している間だけ効く。閉じている間に押しても何も起きないこと、
+// 開けば効くこと、無敵が実際に死を止めることを見る。
+const cheatState = () => page.evaluate(() => window.HW.game.world.player.alive);
+
+// 表示を閉じたまま G を押す（効いてはいけない）
+await page.keyboard.press('KeyG');
+await page.waitForTimeout(120);
+const godWhileClosed = await page.evaluate(() => window.HW.game.showDebug);
+
+// 右 Alt でデバッグ表示 → G で無敵
+await page.keyboard.press('AltRight');
+await page.waitForTimeout(150);
+await page.keyboard.press('KeyG');
+await page.waitForTimeout(150);
+await shot('40-cheats');
+
+// 無敵のまま、実際の死亡経路を踏ませる
+const godOn = await page.evaluate(() => window.HW.cheats.god);
+const aliveBefore = await cheatState();
+await page.evaluate(() => window.HW.killPlayerForTest());
+await page.waitForTimeout(150);
+const aliveAfterGod = await cheatState();
+
+// チートを全部戻す
+await page.evaluate(() => window.HW.cheats.reset());
+await page.keyboard.press('AltRight');
+await page.waitForTimeout(150);
+
 // ---- ロビーのサービス ----
 await page.keyboard.press('F5');
 await page.waitForTimeout(400);
@@ -303,6 +332,20 @@ if (afterRelease >= 26) {
 console.log('CLEAR    ', JSON.stringify({ areaBefore, areaAfter }));
 if (areaAfter === areaBefore) {
   console.log('FAIL: クリアしても次のエリアへ進まない');
+  ok = false;
+}
+
+console.log('CHEATS   ', JSON.stringify({ godWhileClosed, godOn, aliveBefore, aliveAfterGod }));
+if (godWhileClosed) {
+  console.log('FAIL: デバッグ表示を閉じているのにチートのキーが通っている');
+  ok = false;
+}
+if (!godOn) {
+  console.log('FAIL: 右 ALT のあと G を押しても無敵にならない');
+  ok = false;
+}
+if (!aliveBefore || !aliveAfterGod) {
+  console.log('FAIL: 無敵なのに死んでいる');
   ok = false;
 }
 

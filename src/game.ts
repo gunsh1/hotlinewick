@@ -39,6 +39,7 @@ import { loadSave, writeSave, type SaveData } from './save';
 import { TitleScreen } from './ui/title';
 import { PauseMenu, type PauseInfo } from './ui/pause';
 import { LobbyMenu, SERVICES } from './ui/lobby';
+import { CHEATS, updateCheats } from './dev/cheats';
 
 export type GameMode = 'playing' | 'editor';
 
@@ -301,7 +302,9 @@ export class Game {
 
   // ---------------------------------------------------------------- 更新
 
-  update(dt: number): void {
+  update(rawDt: number): void {
+    // チートの倍速・スロー。論理は固定ステップのままで、刻み幅だけ変える
+    const dt = rawDt * CHEATS.timeScale;
     this.input.beginFrame();
     this.updateFade(dt);
     // 見出しは世界が止まっていても進める。ポーズで止まるほうが不自然
@@ -309,6 +312,10 @@ export class Game {
 
     // ---- 常時受け付けるキー ----
     if (this.input.wasPressed('debug')) this.showDebug = !this.showDebug;
+    // チートはデバッグ表示を出している間だけ。
+    // 遊んでいる最中に押し間違えて無敵になると、そのあと何をしても
+    // 手応えが無いのに理由が分からなくなる
+    if (this.showDebug && this.mode === 'playing') updateCheats(this.world, this.input);
 
     // ---- タイトル ----
     if (this.title.active) {

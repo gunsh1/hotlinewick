@@ -27,6 +27,7 @@ import {
 } from '../systems/interact';
 import { drawText, drawTextOutlined, textWidth } from './font';
 import { drawJpText, drawJpTextOutlined, jpTextWidth } from './jpfont';
+import { CHEATS } from '../dev/cheats';
 
 export interface HudInfo {
   areaName: string;
@@ -114,6 +115,12 @@ export function drawHud(
   );
   if (info.retries > 0 && !world.cleared) {
     drawTextOutlined(ctx, `RETRY ${info.retries}`, 6, 42, FAINT, OUTLINE, 1);
+  }
+
+  // チートが入っている印。デバッグ表示を閉じていても必ず出す。
+  // 自分で入れたことを忘れて「敵が撃ってこない」と悩むのが一番損なので
+  if (CHEATS.any) {
+    drawTextOutlined(ctx, `CHEAT ${CHEATS.labels.join(' ')}`, 6, 52, '#ff4a58', OUTLINE, 1);
   }
 
   // ---- 上中央：コンチネンタルの掟 ----

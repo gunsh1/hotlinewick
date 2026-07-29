@@ -8,6 +8,8 @@ import { GameLoop } from './core/loop';
 import { Editor } from './editor/editor';
 import { Game } from './game';
 import { drawText } from './render/font';
+import { CHEATS } from './dev/cheats';
+import { killPlayer } from './systems/damage';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const editorUi = document.getElementById('editor-ui') as HTMLElement;
@@ -157,4 +159,11 @@ console.info(
  * スモークテストと手元のデバッグから中身を覗くための足がかり。
  * 読むためのもので、ここから状態を書き換えるのは試験の中だけにする。
  */
-(window as unknown as { HW?: unknown }).HW = { game, input, loop };
+(window as unknown as { HW?: unknown }).HW = {
+  game,
+  input,
+  loop,
+  cheats: CHEATS,
+  /** スモークテストが「実際の死亡経路」を踏むために使う */
+  killPlayerForTest: () => killPlayer(game.world, 0),
+};
