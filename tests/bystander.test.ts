@@ -32,13 +32,16 @@ function makeWorld(): World {
   return w;
 }
 
-/** DOM を触らない入力の代役 */
-function stubInput(): Input {
+/**
+ * DOM を触らない入力の代役。
+ * @param move 押し続けている移動方向
+ */
+function stubInput(move = { x: 0, y: 0 }): Input {
   return {
     isDown: () => false,
     wasPressed: () => false,
     wasReleased: () => false,
-    moveVector: () => ({ x: 0, y: 0 }),
+    moveVector: () => move,
     sensitivity: 1,
   } as unknown as Input;
 }
@@ -182,13 +185,42 @@ describe('とどめには間がある', () => {
     expect(e.alive).toBe(true);
   });
 
-  it('とどめの最中は動けない', () => {
+  it('とどめの最中は、移動を入れ続けても一歩も動かない', () => {
+    // 「その場から動けない」がこの数秒の危うさの正体なので、
+    // 速度を 0 にしているだけでは足りない。座標そのものが動かないことを見る
     startFinish(w, e);
     const before = { x: w.player.x, y: w.player.y };
-    const input = stubInput();
-    for (let i = 0; i < 5; i++) updatePlayer(w, input, DT, 999, 0);
+    const input = stubInput({ x: -1, y: 0 });
+    for (let i = 0; i < 30; i++) updatePlayer(w, input, DT, -999, 0);
     expect(w.player.x).toBe(before.x);
     expect(w.player.y).toBe(before.y);
+    // まだ終わっていない
+    expect(w.player.finishId).toBe(e.id);
+  });
+
+  it('とどめの最中に押されても位置が戻る', () => {
+    // 弾のノックバックや味方の押し合いで動かされないこと
+    startFinish(w, e);
+    const before = { x: w.player.x, y: w.player.y };
+    w.player.x += 40;
+    w.player.y -= 25;
+    updatePlayer(w, stubInput(), DT, 0, 0);
+    expect(w.player.x).toBe(before.x);
+    expect(w.player.y).toBe(before.y);
+  });
+
+  it('押さえ込んでいる相手も動かない', () => {
+    startFinish(w, e);
+    const ex = e.x;
+    const ey = e.y;
+    const input = stubInput();
+    for (let i = 0; i < 30; i++) {
+      updatePlayer(w, input, DT, 0, 0);
+      updateKnockdownSlide(w, DT);
+    }
+    expect(e.x).toBe(ex);
+    expect(e.y).toBe(ey);
+    expect(e.crawling).toBe(false);
   });
 
   it('相手が先に消えたら黙って中断する', () => {

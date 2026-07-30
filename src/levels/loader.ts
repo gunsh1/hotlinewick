@@ -11,10 +11,15 @@ import {
   makeWeapon,
 } from '../entities/factory';
 import type { World } from '../world/world';
+import { resetNav } from '../systems/ai/navgrid';
 import type { LevelData } from './schema';
 
 export function loadLevel(world: World, data: LevelData, seed = 12345): void {
   world.reset();
+  // 経路探索の格子と距離場を捨てる。
+  // 地形の版数でも作り直されるが、セルの添字は盤面の大きさに依存するので、
+  // 場面を切り替える時は明示的に捨てておく
+  resetNav();
   world.rng.reseed(seed);
   world.bounds = { x: 0, y: 0, w: data.w, h: data.h };
   world.kind = data.kind ?? 'combat';

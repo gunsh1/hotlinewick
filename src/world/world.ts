@@ -126,6 +126,15 @@ export class World {
   private nextId = 1;
   private geometryDirty = true;
 
+  /**
+   * 地形が変わった回数。
+   *
+   * ドアが開いた・ガラスが割れた、で通れる場所が変わる。
+   * 経路探索は結果を使い回すので、「使い回してよいか」をこの数で判断する。
+   * dirty フラグの方は rebuild が消費してしまうため、別に持つ必要がある。
+   */
+  geometryVersion = 0;
+
   private _moveBlockers: Rect[] = [];
   private _bulletBlockers: Rect[] = [];
   private _sightBlockers: Rect[] = [];
@@ -138,6 +147,7 @@ export class World {
   /** ドアの開閉やガラスの破壊があったら呼ぶ */
   markGeometryDirty(): void {
     this.geometryDirty = true;
+    this.geometryVersion++;
   }
 
   private rebuild(): void {
@@ -279,5 +289,6 @@ export class World {
     this.exit = null;
     this.nextId = 1;
     this.geometryDirty = true;
+    this.geometryVersion++;
   }
 }

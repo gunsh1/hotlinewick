@@ -19,6 +19,7 @@ import type { Enemy, EnemyType } from '../../world/types';
 import type { World } from '../../world/world';
 import { canShoot, needsReload, startReload, tryFire, updateShooter } from '../shooting';
 import { CHEATS } from '../../dev/cheats';
+import { beginNavFrame, navigate } from './navgrid';
 import { killPlayer, canGuardAbsorb } from '../damage';
 import { canSeePlayer, checkCorpses, friendInLineOfFire, processSounds } from './senses';
 import { shout } from './alert';
@@ -61,6 +62,8 @@ function paramsFor(type: EnemyType): TypeParams {
 export function updateEnemies(world: World, dt: number): void {
   // 配置と地形だけを見たい時のために、AI ごと止められるようにしてある
   if (CHEATS.freezeAi) return;
+  // 経路探索の予算をこのフレームぶん戻す
+  beginNavFrame();
   for (const e of world.enemies) {
     if (!e.alive) continue;
     updateEnemy(world, e, dt);
@@ -338,8 +341,15 @@ function faceToward(e: Enemy, tx: number, ty: number, dt: number): void {
 }
 
 /**
- * 簡易ステアリング。目標方向が壁で塞がっていたら左右にずらして進む。
- * 経路探索はしないので遠回りはできないが、角で永久に止まることは防げる。
+ * 目標へ向かう。
+ *
+ * まず経路探索（[navgrid.ts](navgrid.ts)）に訊く。これで壁を回り込める。
+ * 経路が取れなかった時だけ、従来の局所回避に落ちる ──
+ * 探索が答えを返さない場合（予算切れ・完全に隔てられている）でも
+ * 挙動が今より悪くならないようにするため。
+ *
+ * 方向は敵ごとに 0.12 秒ほど保持する。毎フレーム引き直すと、
+ * 距離が同じセルの間で方向が振動して、その場で足踏みする。
  */
 function moveToward(world: World, e: Enemy, tx: number, ty: number, speed: number, dt: number): void {
   const dx = tx - e.x;
@@ -351,22 +361,35 @@ function moveToward(world: World, e: Enemy, tx: number, ty: number, speed: numbe
     return;
   }
 
-  const want = Math.atan2(dy, dx);
+  e.navTimer -= dt;
+  const moved = dist2(e.navGoalX, e.navGoalY, tx, ty) > 40 * 40;
+  if (e.navTimer <= 0 || moved) {
+    // 敵ごとに少しずらして、全員が同じフレームに引き直すのを避ける
+    e.navTimer = 0.12 + (e.id % 5) * 0.01;
+    e.navGoalX = tx;
+    e.navGoalY = ty;
+    const a = navigate(world, e.x, e.y, tx, ty, e.radius);
+    e.navAngle = a ?? avoidLocally(world, e, Math.atan2(dy, dx), d);
+  }
+
+  e.vx = Math.cos(e.navAngle) * speed;
+  e.vy = Math.sin(e.navAngle) * speed;
+  moveCircleEnemy(world, e, dt);
+}
+
+/**
+ * 従来の局所回避。目標方向が塞がっていたら左右にずらす。
+ * 遠回りはできないが、角で永久に止まることは防げる。
+ */
+function avoidLocally(world: World, e: Enemy, want: number, d: number): number {
   const probe = Math.min(46, d);
   const offsets = [0, 0.55, -0.55, 1.15, -1.15, 1.75, -1.75];
-  let chosen = want;
   for (const off of offsets) {
     const a = want + off;
     const clear = raycastRects(e.x, e.y, Math.cos(a), Math.sin(a), probe + e.radius, world.moveBlockers);
-    if (clear === Infinity) {
-      chosen = a;
-      break;
-    }
+    if (clear === Infinity) return a;
   }
-
-  e.vx = Math.cos(chosen) * speed;
-  e.vy = Math.sin(chosen) * speed;
-  moveCircleEnemy(world, e, dt);
+  return want;
 }
 
 /** 戦闘中の横移動。撃たれ続けないよう左右に揺れる */

@@ -583,11 +583,15 @@ export class Renderer {
     }
 
     // ---- とどめ。振り上げた拳を描く ----
-    // 振りかぶりで遠く、当たる瞬間に相手の位置まで来る。
-    // これが無いと、数秒立ち止まっているだけに見える
+    // ジョンはその場から動かない。腕だけが相手の位置まで伸びる。
+    // 拳の到達点を固定値にすると、離れた相手を空振りしているように見えるので、
+    // 相手の実際の位置まで届かせる
     if (p.finishId !== 0) {
+      const target = world.enemyById(p.finishId);
+      const span = target ? Math.hypot(target.x - p.x, target.y - p.y) : 16;
       const t = p.finishSwing;
-      const reach = 6 + (1 - Math.abs(t * 2 - 1)) * 12;
+      // 振りかぶりで手元、当たる瞬間に相手の位置
+      const reach = 5 + (1 - Math.abs(t * 2 - 1)) * Math.max(10, span - 3);
       const fx = Math.round(p.x + Math.cos(p.angle) * reach);
       const fy = Math.round(p.y + Math.sin(p.angle) * reach);
       ctx.fillStyle = '#1a1018';

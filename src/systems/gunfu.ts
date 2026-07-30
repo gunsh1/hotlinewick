@@ -186,6 +186,10 @@ export function startFinish(world: World, e: Enemy): void {
   p.finishHits = e.boss !== null ? T.finisher.bossHits : T.finisher.hits;
   p.finishNext = T.finisher.windup;
   p.finishSwing = 0;
+  // 始めた位置を覚えておき、毎フレームそこへ戻す。
+  // 弾に押されても投げ飛ばされても、とどめの間は一歩も動かない
+  p.finishX = p.x;
+  p.finishY = p.y;
 
   // 這って逃げられては馬乗りにならない。押さえ込む
   e.pinned = true;
@@ -216,13 +220,17 @@ export function updateFinisher(world: World, dt: number): void {
     return;
   }
 
-  // 押さえ込んでいる間は動かさない
+  // 押さえ込んでいる間は、こちらも相手も動かさない。
+  // ジョンはその場から一歩も動けない ── それがこの数秒の危うさの正体で、
+  // 動けるなら間を置く意味が無くなる
   e.vx = 0;
   e.vy = 0;
   e.pinned = true;
   e.knockdownTimer = Math.max(e.knockdownTimer, 1);
   p.vx = 0;
   p.vy = 0;
+  p.x = p.finishX;
+  p.y = p.finishY;
   p.angle = Math.atan2(e.y - p.y, e.x - p.x);
   // 硬直を持続させ、他の入力が一切通らないようにする
   p.recovery = Math.max(p.recovery, 0.2);

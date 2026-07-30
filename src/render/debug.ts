@@ -28,6 +28,7 @@ import { hearStrength } from '../systems/sound';
 import { drawText, FONT_H } from './font';
 import { music } from '../audio/music';
 import { CHEATS, cheatLines } from '../dev/cheats';
+import { navStats } from '../systems/ai/navgrid';
 
 interface SoundEcho {
   x: number;
@@ -182,6 +183,7 @@ export function drawDebugPanel(
     `MUSIC    ${music.mood} I${music.intensity.toFixed(2)}`,
     `ENTITIES ${world.enemies.length}E ${world.bullets.length}B ${world.pickups.length}P ${world.actors.length}A`,
     `AI       ${world.aliveEnemies()}/${world.enemies.length} HOT${alerted} CRL${crawling}`,
+    `NAV      ${navStats().cells} CELLS ${navStats().fields} FIELD`,
     `TIME     ${world.time.toFixed(1)}S SND${world.soundMul}`,
     `AIM      ${locked ? 'LOCKED' : 'CURSOR'}${world.looking ? ' LOOK' : ''}`,
     ``,

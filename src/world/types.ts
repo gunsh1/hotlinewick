@@ -100,6 +100,13 @@ export interface Player {
   finishNext: number;
   /** 演出用。0..1 で振りかぶり → 当たる */
   finishSwing: number;
+  /**
+   * とどめを始めた位置。毎フレームここへ戻す。
+   * その場から動けないことが、この数秒を危うくしている本体なので、
+   * 速度を 0 にするだけでなく座標そのものを固定する。
+   */
+  finishX: number;
+  finishY: number;
 
   /** 死亡演出 */
   deathTimer: number;
@@ -206,6 +213,17 @@ export interface Enemy {
   recoil: number;
   /** 気づいた瞬間に頭上へ出す印の残り時間 */
   alertPop: number;
+
+  /**
+   * 経路探索の結果。
+   *
+   * 毎フレーム引き直すと、距離の等しいセルの間で方向が振動して
+   * その場で足踏みする。少しの間だけ保持して、目標が動いたら引き直す。
+   */
+  navAngle: number;
+  navTimer: number;
+  navGoalX: number;
+  navGoalY: number;
 
   /**
    * ボス。銃弾が全方位で弾かれ、崩してフィニッシュするしかない。
