@@ -228,3 +228,71 @@ describe('撃破処理', () => {
     expect(w.player.shieldId).toBe(0);
   });
 });
+
+/**
+ * 血はどこから出るか。
+ *
+ * 体の中心から湧かせると、どこを撃っても同じ画になり、
+ * 当てた場所という情報が画面から消える。頭を撃ったのか
+ * 脇腹をかすめたのかが見て分からないのは、当たった感じがしないのと同じこと。
+ *
+ * 黙って壊れる類の性質なので（見た目が地味になるだけで何も壊れない）、
+ * ここで固定しておく。
+ */
+describe('出血は当たった点から', () => {
+  let w: World;
+  beforeEach(() => {
+    w = makeWorld();
+  });
+
+  function bloodFx(): { x: number; y: number } | undefined {
+    return w.events.fx.find((f) => f.kind === 'blood');
+  }
+
+  it('渡した傷の位置から血が出る', () => {
+    const e = createEnemy(w, 300, 200, 'pistol', 0);
+    w.enemies.push(e);
+    killEnemy(w, e, 'bullet', 0, 292, 196);
+    const b = bloodFx();
+    expect(b).toBeDefined();
+    expect(b!.x).toBe(292);
+    expect(b!.y).toBe(196);
+  });
+
+  it('省略すれば体の中心（既存の呼び出しを壊さない）', () => {
+    const e = createEnemy(w, 300, 200, 'pistol', 0);
+    w.enemies.push(e);
+    killEnemy(w, e, 'melee', 0);
+    const b = bloodFx();
+    expect(b!.x).toBe(300);
+    expect(b!.y).toBe(200);
+  });
+
+  it('撃ち抜いた弾の着弾点が傷になる', () => {
+    // 弾は敵の手前側の表面に当たる。中心ではない
+    const e = createEnemy(w, 300, 0, 'pistol', Math.PI);
+    w.enemies.push(e);
+    w.player.angle = 0;
+    w.player.weapon = makeWeapon('pistol');
+    tryFire(w, w.player, true);
+    for (let i = 0; i < 30 && e.alive; i++) updateBullets(w, 1 / 60);
+    expect(e.alive).toBe(false);
+
+    const b = bloodFx();
+    expect(b).toBeDefined();
+    // 手前側の表面（中心より小さい x）で、体からは離れていない
+    expect(b!.x).toBeLessThan(e.x);
+    expect(b!.x).toBeGreaterThan(e.x - e.radius - 4);
+  });
+
+  it('どの死に方でも肉片が出る', () => {
+    // 「とにかくグロく」。撃たれた死も無傷では済まない
+    for (const src of ['bullet', 'melee', 'thrown', 'doorkick', 'flung', 'finish'] as const) {
+      const w2 = makeWorld();
+      const e = createEnemy(w2, 100, 0, 'pistol', 0);
+      w2.enemies.push(e);
+      killEnemy(w2, e, src, 0);
+      expect(w2.events.fx.some((f) => f.kind === 'gore'), src).toBe(true);
+    }
+  });
+});

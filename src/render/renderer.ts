@@ -248,6 +248,10 @@ export class Renderer {
       ctx.drawImage(wallSprite(theme, ww, wh), Math.round(w.x), Math.round(w.y));
     }
 
+    // 壁に付いた血は壁の上。床の血痕（3.）と同じ層に置くと
+    // 壁の絵で覆われて一切見えない
+    this.effects.drawWallDecals(ctx);
+
     ctx.restore();
 
     // ---- 6. 色付きの影。環境レイヤにだけ掛ける ----
@@ -576,29 +580,50 @@ export class Renderer {
 
     this.blit(ctx, charSprite('player', variant, d, p.outfit, frame), p.x, p.y);
     const def = getWeapon(p.weapon.id);
-    if (def.category !== 'fists' && p.finishId === 0) {
+    // 素手のとどめの間だけ武器を隠す。刺す・叩く・撃つは
+    // その武器が相手に届くところを見せないと、何をしたのか分からない
+    if (def.category !== 'fists' && !(p.finishId !== 0 && p.finishStyle === 'pummel')) {
       // 体と同じずれを掛ける。掛けないと反動で体だけが下がる
       const [ox, oy] = weaponOffset(variant, frame, p.angle);
       this.blit(ctx, weaponSprite(def.id, d), p.x + ox, p.y + oy);
     }
 
-    // ---- とどめ。振り上げた拳を描く ----
+    // ---- とどめ ----
     // ジョンはその場から動かない。腕だけが相手の位置まで伸びる。
-    // 拳の到達点を固定値にすると、離れた相手を空振りしているように見えるので、
+    // 到達点を固定値にすると、離れた相手を空振りしているように見えるので、
     // 相手の実際の位置まで届かせる
     if (p.finishId !== 0) {
       const target = world.enemyById(p.finishId);
       const span = target ? Math.hypot(target.x - p.x, target.y - p.y) : 16;
       const t = p.finishSwing;
       // 振りかぶりで手元、当たる瞬間に相手の位置
-      const reach = 5 + (1 - Math.abs(t * 2 - 1)) * Math.max(10, span - 3);
+      const swing = p.finishStyle === 'pummel' ? 1 - Math.abs(t * 2 - 1) : t;
+      const reach = 5 + swing * Math.max(10, span - 3);
       const fx = Math.round(p.x + Math.cos(p.angle) * reach);
       const fy = Math.round(p.y + Math.sin(p.angle) * reach);
-      ctx.fillStyle = '#1a1018';
-      ctx.fillRect(fx - 3, fy - 3, 6, 6);
-      ctx.fillStyle = '#e8c8a0';
-      ctx.fillRect(fx - 2, fy - 2, 4, 4);
-      // 当たる瞬間に白い衝撃
+
+      if (p.finishStyle === 'pummel') {
+        // 拳
+        ctx.fillStyle = '#1a1018';
+        ctx.fillRect(fx - 3, fy - 3, 6, 6);
+        ctx.fillStyle = '#e8c8a0';
+        ctx.fillRect(fx - 2, fy - 2, 4, 4);
+      } else {
+        // 武器の先端。腕を線で繋いで、伸ばしていることを見せる
+        ctx.fillStyle = '#1a1018';
+        for (let i = 4; i < reach; i++) {
+          ctx.fillRect(
+            Math.round(p.x + Math.cos(p.angle) * i),
+            Math.round(p.y + Math.sin(p.angle) * i),
+            1,
+            1,
+          );
+        }
+        ctx.fillStyle = p.finishStyle === 'execute' ? '#ffe6a8' : '#e8eef8';
+        ctx.fillRect(fx - 1, fy - 1, 3, 3);
+      }
+
+      // 決まる瞬間の衝撃
       if (t > 0.88) {
         ctx.fillStyle = '#ffffff';
         for (let i = 0; i < 6; i++) {
@@ -643,7 +668,9 @@ export class Renderer {
     const downed = e.knockdownTimer > 0;
     const isShield = e.id === world.player.shieldId;
 
-    // 状態リング。巡回=無し / 調査=黄 / 戦闘=赤 / ボス=白い二重
+    // 状態リング。巡回=無し / 調査=黄 / 戦闘=赤 / ボス=白い二重。
+    // 持ち場へ帰る敵にはリングを出さない。忘れられたことが読めるのが要点で、
+    // 印が消えた敵の後ろは通り抜けられる
     if (!downed) {
       let ring: string | null = null;
       if (e.state === 'combat') ring = '#ff2e4d';

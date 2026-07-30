@@ -37,6 +37,7 @@ import {
   doInterrogate,
   doRelease,
   doStrike,
+  finishPunch,
   startFinish,
   updateFinisher,
   updateShield,
@@ -85,9 +86,13 @@ export function updatePlayer(
   updateShield(world, dt);
 
   // ---- とどめの進行 ----
-  // 動きも入力も全部これに持っていかれる。終わるまで下は何も走らない
+  // 動きも入力も全部これに持っていかれる。終わるまで下は何も走らない。
+  // 唯一通すのが左クリックで、素手のとどめはこれを連打して殴り切る
   updateFinisher(world, dt);
-  if (p.finishId !== 0) return;
+  if (p.finishId !== 0) {
+    if (input.wasPressed('attack')) finishPunch(world);
+    return;
+  }
 
   // ---- 防弾スーツガード（Q 長押し）----
   // スーツを剥がされた場面では構えそのものが出せない
@@ -160,6 +165,9 @@ export function updatePlayer(
       case 'none':
         break;
     }
+    // 押さえ込みに入ったら、その瞬間から動かない。
+    // このフレームだけ移動を通すと、始めた位置が 1 フレームぶんずれる
+    if (p.finishId !== 0) return;
   }
 
   // ---- E：リロード ----
@@ -511,10 +519,18 @@ export function updateActors(world: World, dt: number): void {
  * スコアは入らない。コンボも繋がらない。
  * それでも死体は残り、血だまりも残る。
  */
-export function killActor(world: World, a: Actor, impactAngle: number): void {
+export function killActor(
+  world: World,
+  a: Actor,
+  impactAngle: number,
+  woundX?: number,
+  woundY?: number,
+): void {
   if (!a.alive) return;
   a.alive = false;
   createCorpse(world, a.x, a.y, impactAngle, a.who === 'daisy' || a.who === 'dog' ? 'dog' : 'civilian');
-  world.events.emitFx('blood', a.x, a.y, impactAngle, 1.4);
+  // 血は当たった点から。客だからといって綺麗に死ぬわけではない
+  world.events.emitFx('blood', woundX ?? a.x, woundY ?? a.y, impactAngle, 1.4);
+  world.events.emitFx('gore', woundX ?? a.x, woundY ?? a.y, impactAngle, 0.5);
   emitSound(world, 'bodyfall', a.x, a.y, 95, a.id, false);
 }

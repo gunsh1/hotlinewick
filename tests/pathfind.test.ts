@@ -72,15 +72,23 @@ describe('壁を回り込む', () => {
     const e = addChaser(w, 650, 480);
     const start = Math.hypot(e.x - w.player.x, e.y - w.player.y);
 
-    // 10 秒ぶん進める
-    for (let i = 0; i < 600; i++) updateEnemies(w, DT);
+    // 10 秒ぶん進める。見るのは「最も近づいた距離」。
+    // 辿り着いた後どうするか（殴る・諦めて帰る）はここの検査対象ではないので、
+    // 最後の位置で測ると、到着後の行動を変えるたびにこの検査が壊れる
+    let closest = start;
+    let crossed = false;
+    for (let i = 0; i < 600; i++) {
+      updateEnemies(w, DT);
+      closest = Math.min(closest, Math.hypot(e.x - w.player.x, e.y - w.player.y));
+      if (e.x < 390) crossed = true;
+    }
 
-    const end = Math.hypot(e.x - w.player.x, e.y - w.player.y);
-    expect(end, `壁を回り込めていない（${Math.round(start)} → ${Math.round(end)}）`).toBeLessThan(
-      120,
-    );
+    expect(
+      closest,
+      `壁を回り込めていない（${Math.round(start)} → ${Math.round(closest)}）`,
+    ).toBeLessThan(120);
     // 仕切りの左側まで来ている
-    expect(e.x).toBeLessThan(390);
+    expect(crossed).toBe(true);
   });
 
   it('壁に張り付いて止まらない', () => {

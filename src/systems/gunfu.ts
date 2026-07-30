@@ -11,10 +11,10 @@
  */
 
 import { T } from '../config/tuning';
-import { getWeapon } from '../config/weapons';
+import { getWeapon, isGun } from '../config/weapons';
 import { normAngle } from '../core/math';
 import { createPickup } from '../entities/factory';
-import type { Enemy } from '../world/types';
+import type { Enemy, FinishStyle } from '../world/types';
 import type { World } from '../world/world';
 import { killEnemy, knockdown, stagger, startRecovery } from './damage';
 import { tryFire } from './shooting';
@@ -169,29 +169,68 @@ export function doRelease(world: World, throwIt: boolean): void {
 }
 
 /**
+ * 今この手にあるもので、とどめがどうなるか。
+ *
+ * ここを 1 箇所にまとめておくのが要点で、HUD の表示・描画・
+ * 実際の処理が同じ関数を読む。表示と挙動が食い違うと、
+ * 「押した結果が予想と違う」という最悪の形の誤爆になる。
+ */
+export function finishStyleFor(world: World): FinishStyle {
+  const w = world.player.weapon;
+  const def = getWeapon(w.id);
+  if (def.category === 'melee') return def.blade ? 'stab' : 'bash';
+  // 弾が入っている銃なら 1 発使って撃ち殺す。
+  // 空なら銃床で殴るしかない ── 素手と同じ扱いになる
+  if (isGun(def) && w.ammo > 0) return 'execute';
+  return 'pummel';
+}
+
+/** 傷の位置。体の中心ではなく、こちら側の表面に取る */
+function woundPoint(px: number, py: number, e: Enemy): { x: number; y: number; a: number } {
+  const a = Math.atan2(e.y - py, e.x - px);
+  const d = Math.hypot(e.x - px, e.y - py);
+  const back = Math.min(d, e.radius * 0.65);
+  return { x: e.x - Math.cos(a) * back, y: e.y - Math.sin(a) * back, a };
+}
+
+/**
  * 倒れた敵へのとどめ。
  *
- * 一瞬では終わらせない。馬乗りになって何度も殴り、
- * 最後の一撃で仕留める。その間こちらは一切動けず、撃つこともできない。
+ * どの形でもその場から一歩も動けない。違うのは掛かる時間だけで、
+ * 素手は馬乗りになって連打しなければ終わらず、
+ * 刃物・鈍器・銃は一撃で済む。
  *
- * 間を置く理由は演出だけではない。数秒の無防備が生まれることで、
+ * 素手だけが長いことに意味がある。数秒の無防備が生まれることで
  * 「今とどめを刺すのか、放って次の部屋へ行くのか」という判断が要る。
- * 一撃で消えるなら、迷う余地はどこにも無い。
+ * そして武器を持っていれば、その判断を金で買える。
  */
 export function startFinish(world: World, e: Enemy): void {
   const p = world.player;
   if (p.finishId !== 0) return;
 
+  const style = finishStyleFor(world);
+  p.finishStyle = style;
+  p.finishMash = style === 'pummel';
   p.finishId = e.id;
-  p.finishHits = e.boss !== null ? T.finisher.bossHits : T.finisher.hits;
-  p.finishNext = T.finisher.windup;
+  p.finishIdle = 0;
   p.finishSwing = 0;
+
+  if (p.finishMash) {
+    // 連打の回数だけ殴る。1 発目は馬乗りになってから
+    p.finishHits = e.boss !== null ? T.finisher.bossHits : T.finisher.hits;
+    p.finishNext = T.finisher.windup;
+  } else {
+    // 一撃。溜めてから刺す・叩く・撃つ
+    p.finishHits = 1;
+    p.finishNext = T.finisher.strikeWindup;
+  }
+
   // 始めた位置を覚えておき、毎フレームそこへ戻す。
   // 弾に押されても投げ飛ばされても、とどめの間は一歩も動かない
   p.finishX = p.x;
   p.finishY = p.y;
 
-  // 這って逃げられては馬乗りにならない。押さえ込む
+  // 這って逃げられては押さえ込めない
   e.pinned = true;
   e.crawling = false;
   e.vx = 0;
@@ -199,11 +238,29 @@ export function startFinish(world: World, e: Enemy): void {
   e.knockdownTimer = Math.max(e.knockdownTimer, 9999);
   e.state = 'knockdown';
 
-  // 相手の上に乗る。位置を合わせておくと、次の一撃から絵が繋がる
-  const a = Math.atan2(e.y - p.y, e.x - p.x);
-  p.angle = a;
+  // 相手の方を向く。向きを合わせておくと、次の一撃から絵が繋がる
+  p.angle = Math.atan2(e.y - p.y, e.x - p.x);
   p.action = 'finish';
   emitSound(world, 'melee', e.x, e.y, 110, p.id, true);
+}
+
+/**
+ * 連打の 1 回。素手のとどめの最中に左クリックされたら呼ぶ。
+ *
+ * 受付間隔より速い入力は数えない。押しっぱなしや連打器で
+ * 一瞬で終わってしまうと、間を置いた意味がまるごと消える。
+ */
+export function finishPunch(world: World): void {
+  const p = world.player;
+  if (p.finishId === 0 || !p.finishMash) return;
+  if (p.finishNext > 0) return;
+
+  const e = world.enemyById(p.finishId);
+  if (!e || !e.alive) return;
+
+  p.finishNext = T.finisher.interval;
+  p.finishIdle = 0;
+  landFinishHit(world, e);
 }
 
 /**
@@ -237,31 +294,74 @@ export function updateFinisher(world: World, dt: number): void {
   p.recoveryTotal = Math.max(p.recoveryTotal, 0.2);
   p.action = 'finish';
 
-  p.finishNext -= dt;
-  // 振りかぶり 0 → 1。描画側が腕の位置に使う
-  p.finishSwing = 1 - Math.max(0, Math.min(1, p.finishNext / T.finisher.interval));
+  if (p.finishNext > 0) p.finishNext = Math.max(0, p.finishNext - dt);
 
+  if (p.finishMash) {
+    // 振りかぶり 0 → 1。描画側が腕の位置に使う。
+    // 連打では「次を受け付けるまで」が振り戻しに見える
+    p.finishSwing = 1 - p.finishNext / T.finisher.interval;
+    p.finishIdle += dt;
+    // 手が止まったら振りほどかれる。
+    // 押さえ込んだまま固まれてしまうと、無防備な数秒という代償が消える
+    if (p.finishIdle > T.finisher.mashGrace) {
+      world.events.emitFx('disarm', e.x, e.y, p.angle, 0.9);
+      e.knockdownTimer = T.gunfu.knockdownTime;
+      cancelFinish(world);
+      startRecovery(world, T.recovery.gunfuStrike, 'strike');
+    }
+    return;
+  }
+
+  // 武器での一撃。溜めきったら決まる
+  p.finishSwing = 1 - p.finishNext / T.finisher.strikeWindup;
   if (p.finishNext > 0) return;
-  p.finishNext = T.finisher.interval;
+  landFinishHit(world, e);
+}
+
+/**
+ * とどめの一打を当てる。最後の一打なら仕留める。
+ *
+ * 出血は体の中心ではなく、殴った・刺した・撃った点から出す。
+ * どこを attack したかが血の出方に出ないと、当たった感じがしない。
+ */
+function landFinishHit(world: World, e: Enemy): void {
+  const p = world.player;
+  const w = woundPoint(p.x, p.y, e);
   p.finishHits--;
 
-  const a = Math.atan2(e.y - p.y, e.x - p.x);
   if (p.finishHits > 0) {
     // まだ生きている段階の一打。血は出るが死体にはならない
-    world.events.emitFx('pummel', e.x, e.y, a, 1);
+    world.events.emitFx('pummel', w.x, w.y, w.a, 1);
     emitSound(world, 'melee', e.x, e.y, 130, p.id, true);
     return;
   }
 
-  // 最後の一撃
+  // ---- 最後の一撃 ----
   e.pinned = false;
-  killEnemy(world, e, 'finish', a);
-  world.events.emitFx('finish', e.x, e.y, a, 1.6);
-  world.events.emitFx('gore', e.x, e.y, a, 1.4);
-  emitSound(world, 'melee', e.x, e.y, 170, p.id, true);
+  const style = p.finishStyle;
+
+  if (style === 'execute') {
+    // 弾を 1 発使う。密着なので外さないが、銃声が他の部屋を呼ぶ。
+    // 「速く済ませた代償に人が来る」という取引になる
+    const def = getWeapon(p.weapon.id);
+    p.weapon.ammo = Math.max(0, p.weapon.ammo - 1);
+    world.events.emitFx('muzzle', w.x, w.y, w.a, 1);
+    world.events.emitFx('casing', p.x, p.y, p.angle, 1);
+    emitSound(world, 'gunshot', p.x, p.y, def.soundRadius, p.id, true, def.id);
+    world.playerFired = true;
+  } else {
+    emitSound(world, 'melee', e.x, e.y, style === 'bash' ? 190 : 150, p.id, true);
+  }
+
+  killEnemy(world, e, 'finish', w.a, w.x, w.y);
+  // 時間を掛けた分の見返り。ここは演出を惜しまない場所
+  world.events.emitFx('finish', w.x, w.y, w.a, style === 'pummel' ? 1.9 : 1.5);
+
   p.finishId = 0;
   p.finishHits = 0;
   p.finishSwing = 0;
+  p.finishIdle = 0;
+  p.finishMash = false;
   startRecovery(world, T.recovery.finish, 'finish');
 }
 
@@ -273,6 +373,8 @@ export function cancelFinish(world: World): void {
   p.finishId = 0;
   p.finishHits = 0;
   p.finishSwing = 0;
+  p.finishIdle = 0;
+  p.finishMash = false;
 }
 
 /** 人間盾の位置更新と時間切れ処理 */

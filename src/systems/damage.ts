@@ -85,11 +85,31 @@ export function isBossImmune(e: Enemy, source: DamageSource): boolean {
   return e.boss !== null && source !== 'finish';
 }
 
+/**
+ * 傷の位置ごとの血の量。
+ * 撃たれた死は綺麗に、殴られ潰された死は汚く、で区別が付くようにする。
+ */
+const GORE_POWER: Record<DamageSource, number> = {
+  bullet: 0.55,
+  melee: 0.9,
+  thrown: 0.8,
+  doorkick: 1.2,
+  flung: 1.2,
+  finish: 1.5,
+};
+
+/**
+ * @param woundX 傷の位置。省略すると体の中心。
+ *   血はここから飛ぶので、弾なら着弾点、刃物なら刺した点を渡す。
+ *   中心から出すと、どこを撃ったかが画に出ない。
+ */
 export function killEnemy(
   world: World,
   e: Enemy,
   source: DamageSource,
   impactAngle: number,
+  woundX?: number,
+  woundY?: number,
 ): void {
   if (!e.alive) return;
 
@@ -118,13 +138,12 @@ export function killEnemy(
     world.events.emitFx('shieldBreak', e.x, e.y, impactAngle, 1);
   }
 
+  const wx = woundX ?? e.x;
+  const wy = woundY ?? e.y;
   createCorpse(world, e.x, e.y, impactAngle, e.type);
-  world.events.emitFx('blood', e.x, e.y, impactAngle, source === 'finish' ? 1.8 : 1.15);
-  // 潰された死に方は肉片が飛ぶ。
-  // 撃たれた死は綺麗に、殴られた死は汚く、で区別が付くようにする
-  if (source === 'doorkick' || source === 'flung' || source === 'melee') {
-    world.events.emitFx('gore', e.x, e.y, impactAngle, source === 'melee' ? 0.7 : 1.2);
-  }
+  // 血は傷から出る。死体の下に湧くのではなく、当たった点から前へ吹く
+  world.events.emitFx('blood', wx, wy, impactAngle, source === 'finish' ? 1.8 : 1.2);
+  world.events.emitFx('gore', wx, wy, impactAngle, GORE_POWER[source]);
 
   // 武器を落とす。ここが「次の武器」の供給源になる
   const def = getWeapon(e.weapon.id);
@@ -151,12 +170,17 @@ export function killEnemy(
   world.score += Math.round(100 * (1 + (world.combo - 1) * T.combo.multiplierStep));
 }
 
-export function killPlayer(world: World, impactAngle: number): void {
+export function killPlayer(
+  world: World,
+  impactAngle: number,
+  woundX?: number,
+  woundY?: number,
+): void {
   const p = world.player;
   if (!p.alive) return;
   // 無敵。当たったことは分かるように火花だけ出す
   if (CHEATS.god) {
-    world.events.emitFx('suitHit', p.x, p.y, impactAngle, 1);
+    world.events.emitFx('suitHit', woundX ?? p.x, woundY ?? p.y, impactAngle, 1);
     return;
   }
   p.alive = false;
@@ -164,7 +188,8 @@ export function killPlayer(world: World, impactAngle: number): void {
   p.guarding = false;
   p.shieldId = 0;
   createCorpse(world, p.x, p.y, impactAngle, 'player');
-  world.events.emitFx('blood', p.x, p.y, impactAngle, 1.8);
+  world.events.emitFx('blood', woundX ?? p.x, woundY ?? p.y, impactAngle, 1.8);
+  world.events.emitFx('gore', woundX ?? p.x, woundY ?? p.y, impactAngle, 0.7);
   emitSound(world, 'bodyfall', p.x, p.y, 95, p.id, false);
 
   // 持っていた武器を落とす
@@ -190,7 +215,7 @@ export function hitPlayerWithBullet(world: World, b: Bullet, hx: number, hy: num
     return true;
   }
 
-  killPlayer(world, impactAngle);
+  killPlayer(world, impactAngle, hx, hy);
   return true;
 }
 

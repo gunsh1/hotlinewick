@@ -5,14 +5,20 @@
  * 見栄えより見分けやすさを優先する。特に防弾スーツへの着弾は
  * 通常被弾（赤い血）と別の色・形（白青い火花＋リング）にする。
  *
- * ドット絵に合わせ、粒子はすべて整数座標の四角ドットで描く。
+ * ドット絵に合わせ、粒子は整数座標に 1px 単位で置く。
  * 半透明のグラデーションは使わない（低解像度では濁って見えるだけ）。
+ *
+ * **軸に揃った四角は描かない。** 2x2 や 3x3 の塊を置くと、
+ * 何を描いても等しく「四角」に見えてしまい、血が血に見えない。
+ * 血の粒は進行方向に伸びる筋、肉片は回転する不定形として描く。
+ * 血痕も同じで、飛沫は回転した細い筋、塊は崩れた円で作る。
  */
 
 import { T } from '../config/tuning';
 import type { FxEvent } from '../core/events';
 import { Rng } from '../core/rng';
 import type { Theme } from '../levels/schema';
+import type { Rect } from '../world/types';
 import { PixelBuf, shade } from './pixel';
 
 type PKind = 'blood' | 'spark' | 'glass' | 'casing' | 'smoke' | 'ring' | 'flash' | 'gore';
@@ -28,6 +34,8 @@ interface Particle {
   size: number;
   drag: number;
   color: string;
+  /** 肉片の向き。形が回るので、同じ塊でも毎回違う輪郭になる */
+  rot: number;
 }
 
 export class Effects {
@@ -37,6 +45,24 @@ export class Effects {
   /** 血だまりなどの永続デカール。ワールド解像度で 1 枚持つ */
   private decals: HTMLCanvasElement | null = null;
   private decalCtx: CanvasRenderingContext2D | null = null;
+
+  /**
+   * 壁に付いた血。床とは別の層で持つ。
+   *
+   * 床の血痕は壁より下に敷かれるので、同じ層に描くと壁の絵で隠れて
+   * 全く見えない。壁の上に載せる層をもう 1 枚用意する。
+   */
+  private wallDecals: HTMLCanvasElement | null = null;
+  private wallCtx: CanvasRenderingContext2D | null = null;
+
+  /**
+   * 血が当たって止まるもの（壁・家具・閉じたドア）。
+   *
+   * 「壁が近ければ壁にも散る」を距離で判定はしない。
+   * 粒子が実際に飛んで当たった所に残す方が、近い壁だけが汚れるという
+   * 当たり前の結果になり、角に追い詰めて殺した時の画が変わる。
+   */
+  private blockers: readonly Rect[] = [];
 
   transientLights: {
     x: number;
@@ -51,13 +77,26 @@ export class Effects {
   hitStop = 0;
 
   initDecals(w: number, h: number): void {
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.ceil(w));
-    c.height = Math.max(1, Math.ceil(h));
-    this.decals = c;
-    const ctx = c.getContext('2d');
-    if (ctx) ctx.imageSmoothingEnabled = false;
-    this.decalCtx = ctx;
+    const ww = Math.max(1, Math.ceil(w));
+    const hh = Math.max(1, Math.ceil(h));
+    const floor = document.createElement('canvas');
+    floor.width = ww;
+    floor.height = hh;
+    this.decals = floor;
+    this.decalCtx = floor.getContext('2d');
+    if (this.decalCtx) this.decalCtx.imageSmoothingEnabled = false;
+
+    const wall = document.createElement('canvas');
+    wall.width = ww;
+    wall.height = hh;
+    this.wallDecals = wall;
+    this.wallCtx = wall.getContext('2d');
+    if (this.wallCtx) this.wallCtx.imageSmoothingEnabled = false;
+  }
+
+  /** 血が当たって止まるものを毎フレーム渡す（ドアが開けば変わる） */
+  setBlockers(rects: readonly Rect[]): void {
+    this.blockers = rects;
   }
 
   clear(): void {
@@ -68,11 +107,14 @@ export class Effects {
     if (this.decalCtx && this.decals) {
       this.decalCtx.clearRect(0, 0, this.decals.width, this.decals.height);
     }
+    if (this.wallCtx && this.wallDecals) {
+      this.wallCtx.clearRect(0, 0, this.wallDecals.width, this.wallDecals.height);
+    }
   }
 
-  private add(p: Particle): void {
-    if (this.parts.length > 700) this.parts.shift();
-    this.parts.push(p);
+  private add(p: Omit<Particle, 'rot'> & { rot?: number }): void {
+    if (this.parts.length > 900) this.parts.shift();
+    this.parts.push({ ...p, rot: p.rot ?? this.rng.range(0, 6.28) });
   }
 
   spawn(fx: FxEvent, theme: Theme): void {
@@ -160,23 +202,8 @@ export class Effects {
       }
 
       case 'blood': {
-        const n = Math.round(T.fx.bloodParticles * fx.power);
-        for (let i = 0; i < n; i++) {
-          const a = fx.angle + r.spread(0.85);
-          this.add({
-            kind: 'blood',
-            x: fx.x,
-            y: fx.y,
-            vx: Math.cos(a) * r.range(50, 260) * fx.power,
-            vy: Math.sin(a) * r.range(50, 260) * fx.power,
-            life: r.range(0.18, 0.5),
-            maxLife: 0.5,
-            size: r.next() > 0.6 ? 2 : 1,
-            drag: 5.5,
-            color: theme.blood,
-          });
-        }
-        this.paintBlood(fx.x, fx.y, 11 * fx.power, theme.blood, fx.angle);
+        this.spray(fx.x, fx.y, fx.angle, fx.power, theme.blood);
+        this.paintBlood(fx.x, fx.y, 12 * fx.power, theme.blood, fx.angle);
         this.shake += 1.8 * fx.power;
         this.hitStop = Math.max(this.hitStop, T.fx.hitStopKill);
         break;
@@ -394,23 +421,25 @@ export class Effects {
       }
 
       case 'finish': {
-        const n = Math.round(T.fx.bloodParticles * 2.4);
+        // 全方位に噴く。とどめは「向き」ではなく「潰した」の絵
+        const n = Math.round(T.fx.bloodParticles * 2.2 * fx.power);
         for (let i = 0; i < n; i++) {
           const a = r.range(0, 6.28);
           this.add({
             kind: 'blood',
-            x: fx.x,
-            y: fx.y,
-            vx: Math.cos(a) * r.range(80, 380),
-            vy: Math.sin(a) * r.range(80, 380),
-            life: r.range(0.2, 0.7),
-            maxLife: 0.7,
-            size: r.next() > 0.5 ? 3 : 2,
-            drag: 5,
+            x: fx.x + r.spread(2),
+            y: fx.y + r.spread(2),
+            vx: Math.cos(a) * r.range(90, 430),
+            vy: Math.sin(a) * r.range(90, 430),
+            life: r.range(0.25, 0.85),
+            maxLife: 0.85,
+            size: r.next() > 0.45 ? 3 : 2,
+            drag: 4.2,
             color: theme.blood,
           });
         }
-        this.paintBlood(fx.x, fx.y, 26, theme.blood, this.rng.range(0, 6.28));
+        this.spray(fx.x, fx.y, fx.angle, fx.power * 1.2, theme.blood);
+        this.paintBlood(fx.x, fx.y, 22 * fx.power, theme.blood, fx.angle);
         this.shake += 8;
         this.hitStop = Math.max(this.hitStop, T.fx.hitStopFinish);
         break;
@@ -418,26 +447,26 @@ export class Effects {
 
       /**
        * とどめの途中の一打。まだ死んでいないので死体は出ないが、
-       * 殴るたびに床が汚れていく。3 発ぶんの跡が残ることで
+       * 殴るたびに床が汚れていく。連打ぶんの跡が残ることで
        * 「時間を掛けて殺した」ことが後から見て分かる。
        */
       case 'pummel': {
-        for (let i = 0; i < 9; i++) {
-          const a = fx.angle + r.spread(1.2);
+        for (let i = 0; i < 14; i++) {
+          const a = fx.angle + r.spread(1.3);
           this.add({
             kind: 'blood',
             x: fx.x,
             y: fx.y,
-            vx: Math.cos(a) * r.range(40, 190),
-            vy: Math.sin(a) * r.range(40, 190),
-            life: r.range(0.14, 0.4),
-            maxLife: 0.4,
-            size: r.next() > 0.55 ? 2 : 1,
-            drag: 6,
+            vx: Math.cos(a) * r.range(60, 260),
+            vy: Math.sin(a) * r.range(60, 260),
+            life: r.range(0.16, 0.48),
+            maxLife: 0.48,
+            size: r.next() > 0.5 ? 2 : 1,
+            drag: 5.5,
             color: theme.blood,
           });
         }
-        this.paintBlood(fx.x, fx.y, 7, theme.blood, fx.angle);
+        this.paintBlood(fx.x, fx.y, 6.5, theme.blood, fx.angle);
         this.shake += T.finisher.shake;
         this.hitStop = Math.max(this.hitStop, T.finisher.hitStop);
         break;
@@ -450,18 +479,18 @@ export class Effects {
        * 血だけだと「赤い霧」に見えてしまい、質量が出ない。
        */
       case 'gore': {
-        const n = Math.round(10 * fx.power);
+        const n = Math.round(12 * fx.power);
         for (let i = 0; i < n; i++) {
-          const a = r.range(0, 6.28);
+          const a = fx.angle + r.spread(2.2);
           this.add({
             kind: 'gore',
             x: fx.x,
             y: fx.y,
-            vx: Math.cos(a) * r.range(60, 240) * fx.power,
-            vy: Math.sin(a) * r.range(60, 240) * fx.power,
+            vx: Math.cos(a) * r.range(70, 280) * fx.power,
+            vy: Math.sin(a) * r.range(70, 280) * fx.power,
             life: r.range(0.5, 1.4),
             maxLife: 1.4,
-            size: r.int(2, 4),
+            size: r.range(2, 4.5),
             drag: 8,
             color: r.next() > 0.6 ? shade(theme.blood, 0.55) : theme.blood,
           });
@@ -477,7 +506,7 @@ export class Effects {
             vy: Math.sin(a) * r.range(80, 260),
             life: r.range(0.6, 1.5),
             maxLife: 1.5,
-            size: 2,
+            size: 1.8,
             drag: 9,
             color: '#e8dcc0',
           });
@@ -494,23 +523,137 @@ export class Effects {
   }
 
   /**
+   * 傷から噴く血。
+   *
+   * 攻撃の向きへ偏らせた霧に、遠くまで届く細い筋を混ぜる。
+   * この筋が壁まで飛んで壁を汚す本体になるので、寿命と速度を長く取る ──
+   * すぐ止まる粒子だけだと、どんなに近い壁にも血は届かない。
+   */
+  private spray(x: number, y: number, angle: number, power: number, color: string): void {
+    const r = this.rng;
+    const n = Math.round(T.fx.bloodParticles * power);
+    for (let i = 0; i < n; i++) {
+      const a = angle + r.spread(0.9);
+      this.add({
+        kind: 'blood',
+        x,
+        y,
+        vx: Math.cos(a) * r.range(60, 300) * power,
+        vy: Math.sin(a) * r.range(60, 300) * power,
+        life: r.range(0.18, 0.55),
+        maxLife: 0.55,
+        size: r.next() > 0.55 ? 2 : 1,
+        drag: 5.5,
+        color,
+      });
+    }
+    // 動脈から噴く筋。速く、抵抗が小さく、長く生きる
+    for (let i = 0; i < T.fx.arterialStreaks; i++) {
+      const a = angle + r.spread(0.45);
+      this.add({
+        kind: 'blood',
+        x,
+        y,
+        vx: Math.cos(a) * r.range(340, 620) * power,
+        vy: Math.sin(a) * r.range(340, 620) * power,
+        life: r.range(0.4, 0.8),
+        maxLife: 0.8,
+        size: 2,
+        drag: 1.6,
+        color,
+      });
+    }
+  }
+
+  /**
    * 這った跡。丸い血だまりと違い、進行方向に細長く伸ばす。
    * これが繋がって道になり、逃げた先が一目で分かる。
    */
   private paintSmear(x: number, y: number, angle: number, color: string): void {
     const ctx = this.decalCtx;
     if (!ctx) return;
-    const size = 18;
+    const size = 20;
     const buf = new PixelBuf(size, size);
     const c = size / 2;
     const dark = shade(color, 0.6);
-    buf.oriented(c, c, this.rng.range(3, 5.5), this.rng.range(1.2, 2.2), angle, color);
-    for (let i = 0; i < 5; i++) {
-      const a = angle + this.rng.spread(0.5);
-      const d = this.rng.range(2, 7);
-      buf.rect(c + Math.cos(a) * d, c + Math.sin(a) * d, 1, 1, dark);
+    buf.oriented(c, c, this.rng.range(3, 6), this.rng.range(1.2, 2.4), angle, color);
+    // 引きずった端から散る細かい滴。1px なので四角には見えない
+    for (let i = 0; i < 7; i++) {
+      const a = angle + this.rng.spread(0.6);
+      const d = this.rng.range(2, 8);
+      buf.setHex(Math.round(c + Math.cos(a) * d), Math.round(c + Math.sin(a) * d), dark);
     }
-    ctx.drawImage(buf.toCanvas(), Math.round(x - c), Math.round(y - c));
+    const ox = Math.round(x - c);
+    const oy = Math.round(y - c);
+    this.carveBlockers(buf, ox, oy);
+    ctx.drawImage(buf.toCanvas(), ox, oy);
+  }
+
+  /**
+   * 壁に付いた血。
+   *
+   * 飛んできた粒子が壁に当たった点に残す。当たった向きに潰れて広がり、
+   * そこから重力で垂れる ── 上から見た画でも「垂れている」筋があると、
+   * 床の血痕とは別のものとして読める。
+   */
+  private paintWallSplat(
+    x: number,
+    y: number,
+    angle: number,
+    color: string,
+    power: number,
+    surface: Rect,
+  ): void {
+    const ctx = this.wallCtx;
+    if (!ctx) return;
+    const r = this.rng;
+    const rad = T.fx.wallSplat * power;
+    const drip = rad * r.range(2.2, 4.2);
+    const size = Math.ceil(rad * 2 + drip + 6);
+    const buf = new PixelBuf(size, size);
+    const cx = size / 2;
+    const cy = size / 2 - drip * 0.35;
+    const dark = shade(color, 0.66);
+    const hot = shade(color, 1.18);
+
+    // 当たって潰れた塊。飛んできた向きに直交する方向へ広がる
+    const across = angle + Math.PI / 2;
+    for (let i = 0; i < 6; i++) {
+      const d = r.spread(rad * 0.9);
+      buf.circle(cx + Math.cos(across) * d, cy + Math.sin(across) * d, r.range(rad * 0.35, rad * 0.7), color);
+    }
+    buf.circle(cx, cy, rad * 0.34, hot);
+
+    // 垂れ。太さが下へ細っていく筋
+    const drips = r.int(2, 4);
+    for (let i = 0; i < drips; i++) {
+      const ox = r.spread(rad * 1.1);
+      const len = drip * r.range(0.45, 1);
+      for (let d = 0; d < len; d++) {
+        const wob = Math.sin(d * 0.35 + i * 2.1) * 0.9;
+        const wide = d < len * 0.35;
+        buf.setHex(Math.round(cx + ox + wob), Math.round(cy + d), d > len * 0.8 ? dark : color);
+        if (wide) buf.setHex(Math.round(cx + ox + wob + 1), Math.round(cy + d), color);
+      }
+      // 垂れの先で溜まった玉
+      buf.circle(cx + ox, cy + len, r.range(0.9, 1.8), color);
+    }
+
+    // 弾けた細かい飛沫。飛んできた向きの反対側へ跳ね返る
+    for (let i = 0; i < 16; i++) {
+      const a = angle + Math.PI + r.spread(1.5);
+      const d = r.range(rad, rad * 3.2);
+      buf.setHex(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d), dark);
+    }
+
+    // 当たった面の中だけに残す。はみ出させると壁の向こう側の床まで
+    // 汚れて、「壁を抜けて飛んだ」ように見える
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(surface.x, surface.y, surface.w, surface.h);
+    ctx.clip();
+    ctx.drawImage(buf.toCanvas(), Math.round(x - cx), Math.round(y - cy));
+    ctx.restore();
   }
 
   /**
@@ -520,14 +663,23 @@ export class Effects {
    * 明るい原色の赤で、輪郭が不定形に崩れている。
    * 円を重ねた塊 + 放射状の飛沫 + 細い尾、の 3 要素で作る。
    *
+   * 飛沫に四角は使わない。飛んだ滴は必ず飛んだ向きに伸びているので、
+   * 回転した細い筋（oriented）で描く。四角を並べると、
+   * どれだけ数を増やしても「赤いモザイク」にしか見えない。
+   *
    * @param dirAngle 攻撃の向き。飛沫をこちら側へ偏らせる
    */
   private paintBlood(x: number, y: number, r: number, color: string, dirAngle: number): void {
     const ctx = this.decalCtx;
     if (!ctx) return;
 
-    const reach = r * 3.4;
-    const size = Math.ceil(reach * 2 + 8);
+    const rng = this.rng;
+    // 遠くまで飛ぶ飛沫はここでは描かない。
+    // 遠距離の飛沫は粒子が実際に飛んで、落ちた場所を汚す（dropStain）。
+    // 絵として遠くまで塗ってしまうと、壁を跨いで隣の部屋の床まで
+    // 赤くなる ── 壁の手前で死んだのに向こう側に血が付くのは嘘になる
+    const reach = r * 2.4;
+    const size = Math.ceil(reach * 2 + 10);
     const buf = new PixelBuf(size, size);
     const c = size / 2;
     const mid = color;
@@ -535,35 +687,40 @@ export class Effects {
 
     // 中心の塊。円を重ねて縁を崩す
     buf.circle(c, c, r, mid);
-    for (let i = 0; i < 9; i++) {
-      const a = this.rng.range(0, 6.28);
-      const d = this.rng.range(0, r * 1.1);
-      buf.circle(c + Math.cos(a) * d, c + Math.sin(a) * d, this.rng.range(r * 0.4, r * 0.85), mid);
+    for (let i = 0; i < 11; i++) {
+      const a = rng.range(0, 6.28);
+      const d = rng.range(0, r * 1.15);
+      buf.circle(c + Math.cos(a) * d, c + Math.sin(a) * d, rng.range(r * 0.4, r * 0.9), mid);
     }
     buf.circle(c, c, r * 0.5, shade(color, 1.15));
 
-    // 攻撃方向へ伸びる飛沫の帯
-    for (let i = 0; i < 26; i++) {
-      const a = dirAngle + this.rng.spread(0.75);
-      const d = this.rng.range(r * 0.9, reach);
-      const px = c + Math.cos(a) * d;
-      const py = c + Math.sin(a) * d;
-      const s = d < reach * 0.6 ? this.rng.int(2, 4) : this.rng.int(1, 2);
-      buf.rect(px, py, s, s, d < reach * 0.7 ? mid : dark);
+    // 攻撃方向へ伸びる飛沫の帯。滴は飛んだ向きに伸びる
+    for (let i = 0; i < 34; i++) {
+      const a = dirAngle + rng.spread(0.8);
+      const d = rng.range(r * 0.9, reach);
+      const near = d < reach * 0.65;
+      buf.oriented(
+        c + Math.cos(a) * d,
+        c + Math.sin(a) * d,
+        near ? rng.range(1.6, 3.4) : rng.range(0.8, 1.8),
+        near ? rng.range(0.7, 1.4) : 0.5,
+        a,
+        near ? mid : dark,
+      );
     }
 
-    // 全方位の細かい飛び散り
-    for (let i = 0; i < 22; i++) {
-      const a = this.rng.range(0, 6.28);
-      const d = this.rng.range(r, reach * 0.75);
-      buf.rect(c + Math.cos(a) * d, c + Math.sin(a) * d, 1, 1, dark);
+    // 全方位の細かい飛び散り。1px なので形を持たない
+    for (let i = 0; i < 30; i++) {
+      const a = rng.range(0, 6.28);
+      const d = rng.range(r, reach * 0.8);
+      buf.setHex(Math.round(c + Math.cos(a) * d), Math.round(c + Math.sin(a) * d), dark);
     }
 
-    // 尾を引く筋を数本
-    for (let i = 0; i < 4; i++) {
-      const a = dirAngle + this.rng.spread(0.9);
-      const d0 = this.rng.range(r * 0.8, r * 1.6);
-      const d1 = this.rng.range(reach * 0.6, reach);
+    // 尾を引く筋。塊から外へ流れ出た線
+    for (let i = 0; i < 6; i++) {
+      const a = dirAngle + rng.spread(1.1);
+      const d0 = rng.range(r * 0.8, r * 1.6);
+      const d1 = rng.range(reach * 0.55, reach);
       buf.line(
         c + Math.cos(a) * d0,
         c + Math.sin(a) * d0,
@@ -571,9 +728,66 @@ export class Effects {
         c + Math.sin(a) * d1,
         mid,
       );
+      // 筋の先で切れて玉になる
+      buf.circle(c + Math.cos(a) * d1, c + Math.sin(a) * d1, rng.range(0.8, 1.7), mid);
     }
 
-    ctx.drawImage(buf.toCanvas(), Math.round(x - c), Math.round(y - c));
+    const ox = Math.round(x - c);
+    const oy = Math.round(y - c);
+    this.carveBlockers(buf, ox, oy);
+    ctx.drawImage(buf.toCanvas(), ox, oy);
+  }
+
+  /**
+   * 落ちた滴が床に残す汚れ。
+   *
+   * 遠距離の飛沫はこれで作る。粒子は壁で止まるので、
+   * 血が壁を跨いで向こう側の床に付くことが構造的に起きない。
+   * 血だまりの絵で遠くまで塗る方法だと、そこが必ず嘘になる。
+   */
+  private dropStain(x: number, y: number, angle: number, size: number, color: string): void {
+    const ctx = this.decalCtx;
+    if (!ctx) return;
+    ctx.fillStyle = color;
+    const cx = Math.cos(angle);
+    const cy = Math.sin(angle);
+    const len = size >= 2 ? 3 : 2;
+    for (let i = 0; i < len; i++) {
+      ctx.fillRect(Math.round(x - cx * i), Math.round(y - cy * i), 1, 1);
+    }
+    // 落ちた向きに直交する 1px。丸みが出て、点の列に見えなくなる
+    if (size >= 2) ctx.fillRect(Math.round(x - cy), Math.round(y + cx), 1, 1);
+  }
+
+  /**
+   * 床の血痕から、壁に掛かった分を削る。
+   *
+   * 血だまりは人より大きいので、壁際で死ぬと壁を跨いで
+   * 向こう側の部屋の床まで赤くなる。壁は上から見ても
+   * 中身のある塊なので、その下に血は回らない。
+   *
+   * @param ox バッファ左上のワールド座標
+   */
+  private carveBlockers(buf: PixelBuf, ox: number, oy: number): void {
+    const clear: [number, number, number] = [0, 0, 0];
+    for (const r of this.blockers) {
+      const x0 = Math.max(0, Math.floor(r.x - ox));
+      const x1 = Math.min(buf.w - 1, Math.ceil(r.x + r.w - ox));
+      const y0 = Math.max(0, Math.floor(r.y - oy));
+      const y1 = Math.min(buf.h - 1, Math.ceil(r.y + r.h - oy));
+      if (x1 < x0 || y1 < y0) continue;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) buf.set(x, y, clear, 0);
+      }
+    }
+  }
+
+  /** その点が血の止まるものの中か */
+  private blocked(x: number, y: number): Rect | null {
+    for (const r of this.blockers) {
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r;
+    }
+    return null;
   }
 
   update(dt: number): void {
@@ -583,15 +797,46 @@ export class Effects {
     for (const p of this.parts) {
       p.life -= dt;
       if (p.life <= 0) {
-        // 肉片は落ちた場所に染みを残す。飛んだ跡が床に残らないと嘘になる
+        // 飛んだ跡が床に残らないと嘘になる。
+        // 肉片は引きずった染み、血は落ちた滴として残す
         if (p.kind === 'gore') this.paintSmear(p.x, p.y, this.rng.range(0, 6.28), p.color);
+        else if (p.kind === 'blood') {
+          this.dropStain(p.x, p.y, Math.atan2(p.vy, p.vx), p.size, p.color);
+        }
         continue;
       }
       const k = Math.exp(-p.drag * dt);
       p.vx *= k;
       p.vy *= k;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
+      p.rot += p.vx * dt * 0.06;
+      const nx = p.x + p.vx * dt;
+      const ny = p.y + p.vy * dt;
+
+      // 血と肉が壁に届いた。そこに残して粒子を殺す。
+      // 「近ければ壁も汚れる」を距離で判定しないので、
+      // 角に押し込んで殺した時だけ壁一面が汚れる
+      if ((p.kind === 'blood' || p.kind === 'gore') && this.blockers.length > 0) {
+        const hit = this.blocked(nx, ny);
+        if (hit) {
+          const sp = Math.hypot(p.vx, p.vy);
+          // ぽとりと落ちた程度では壁に飛沫は付かない
+          if (sp > 55) {
+            this.paintWallSplat(
+              nx,
+              ny,
+              Math.atan2(p.vy, p.vx),
+              p.color,
+              p.kind === 'gore' ? 1.5 : Math.min(1.5, 0.45 + sp / 420),
+              hit,
+            );
+          }
+          p.life = 0;
+          continue;
+        }
+      }
+
+      p.x = nx;
+      p.y = ny;
     }
     let w = 0;
     for (let i = 0; i < this.parts.length; i++) {
@@ -614,7 +859,74 @@ export class Effects {
     ctx.drawImage(this.decals, 0, 0);
   }
 
-  /** すべて整数座標の四角ドットで描く */
+  /** 壁に付いた血。壁を描いた後に呼ぶ */
+  drawWallDecals(ctx: CanvasRenderingContext2D): void {
+    if (!this.wallDecals) return;
+    ctx.drawImage(this.wallDecals, 0, 0);
+  }
+
+  /**
+   * 進行方向へ伸びる滴。
+   *
+   * 速いほど細く長い筋になり、止まりかけると丸い玉になる。
+   * これが「四角を使わない」の実体で、2x2 の塊を置く代わりに
+   * 1px の列を進行方向へ並べる。速度がそのまま形になる。
+   */
+  private drawDrop(ctx: CanvasRenderingContext2D, p: Particle): void {
+    const sp = Math.hypot(p.vx, p.vy);
+    ctx.fillStyle = p.color;
+    const x = Math.round(p.x);
+    const y = Math.round(p.y);
+
+    if (sp < 46) {
+      // ほぼ止まっている。菱形に置くと、四角にならずに丸く見える
+      ctx.fillRect(x, y, 1, 1);
+      if (p.size >= 2) {
+        ctx.fillRect(x - 1, y, 1, 1);
+        ctx.fillRect(x + 1, y, 1, 1);
+        ctx.fillRect(x, y - 1, 1, 1);
+        ctx.fillRect(x, y + 1, 1, 1);
+      }
+      return;
+    }
+
+    const a = Math.atan2(p.vy, p.vx);
+    const cx = Math.cos(a);
+    const cy = Math.sin(a);
+    const len = Math.min(10, 1 + sp * 0.026 * p.size);
+    const head = Math.max(1, len * 0.35);
+    for (let i = 0; i < len; i++) {
+      const px = Math.round(p.x - cx * i);
+      const py = Math.round(p.y - cy * i);
+      ctx.fillRect(px, py, 1, 1);
+      // 頭だけ 1px 太らせて、尾へ向かって細る
+      if (p.size >= 2 && i < head) {
+        ctx.fillRect(Math.round(px - cy), Math.round(py + cx), 1, 1);
+      }
+    }
+  }
+
+  /**
+   * 肉片。回転する不定形の塊。
+   * 角度で半径を揺らすので、円にも四角にもならない輪郭になる。
+   */
+  private drawChunk(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number, color: string): void {
+    const R = Math.ceil(r) + 1;
+    for (let dy = -R; dy <= R; dy++) {
+      for (let dx = -R; dx <= R; dx++) {
+        const d = Math.hypot(dx, dy);
+        if (d > R) continue;
+        const a = Math.atan2(dy, dx);
+        const lim = r * (0.78 + 0.24 * Math.sin(a * 3 + rot) + 0.1 * Math.sin(a * 5 - rot * 2));
+        if (d > lim + 1) continue;
+        // 縁は暗く落とす。1 色の塊だと血の粒と区別が付かない
+        ctx.fillStyle = d > lim ? '#2a060c' : color;
+        ctx.fillRect(x + dx, y + dy, 1, 1);
+      }
+    }
+  }
+
+  /** 粒子はすべて 1px 単位で置く。軸に揃った四角の塊は作らない */
   draw(ctx: CanvasRenderingContext2D): void {
     for (const p of this.parts) {
       const t = p.life / p.maxLife;
@@ -643,12 +955,12 @@ export class Effects {
       }
 
       if (p.kind === 'gore') {
-        // 縁を暗く落として塊に見せる。1 色の四角だと血の粒子と区別が付かない
-        const s = Math.max(2, Math.round(p.size));
-        ctx.fillStyle = '#2a060c';
-        ctx.fillRect(x - 1, y - 1, s + 2, s + 2);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(x, y, s, s);
+        this.drawChunk(ctx, x, y, Math.max(1.4, p.size), p.rot, p.color);
+        continue;
+      }
+
+      if (p.kind === 'blood') {
+        this.drawDrop(ctx, p);
         continue;
       }
 
@@ -669,9 +981,19 @@ export class Effects {
         continue;
       }
 
+      // ガラスと薬莢。破片も飛ぶ向きに細長い。四角では描かない
       ctx.fillStyle = p.color;
-      const s = Math.max(1, Math.round(p.size));
-      ctx.fillRect(x, y, s, s);
+      const sp = Math.hypot(p.vx, p.vy);
+      if (sp > 24) {
+        const a = Math.atan2(p.vy, p.vx);
+        const len = Math.max(1, Math.min(4, p.size + sp * 0.006));
+        for (let i = 0; i < len; i++) {
+          ctx.fillRect(Math.round(p.x - Math.cos(a) * i), Math.round(p.y - Math.sin(a) * i), 1, 1);
+        }
+      } else {
+        ctx.fillRect(x, y, 1, 1);
+        if (p.size >= 2) ctx.fillRect(x + 1, y, 1, 1);
+      }
     }
   }
 }

@@ -272,6 +272,107 @@ await page.evaluate(() => window.HW.cheats.reset());
 await page.keyboard.press('AltRight');
 await page.waitForTimeout(150);
 
+// ---- 血が壁に散るか ----
+// 壁の手前で噴かせて、壁の層に何か残ることを見る。
+// 「壁が近ければ壁にも散る」を距離で判定していないので、
+// 実際に粒子が飛んで当たるところまで通らないと 0 のままになる
+const wallBloodPixels = () =>
+  page.evaluate(() => {
+    const c = window.HW.game.renderer.effects.wallDecals;
+    if (!c) return -1;
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
+    return n;
+  });
+
+// 第二章の玄関ホールへ。壁も敵もいることが分かっている場面を明示して選ぶ
+// （章選択の並びは進行状況で変わるので、ここで当てにすると場面が揺れる）
+const enterHall = async () => {
+  await page.evaluate(() => window.HW.game.startMission(1));
+  await page.waitForTimeout(400);
+  await advance(12);
+  await page.waitForTimeout(300);
+  return page.evaluate(() => {
+    const w = window.HW.game.world;
+    return { walls: w.walls.length, enemies: w.enemies.filter((e) => e.alive).length };
+  });
+};
+
+const scene = await enterHall();
+const wallBloodBefore = await wallBloodPixels();
+await page.evaluate(() => {
+  const w = window.HW.game.world;
+  const p = w.player;
+  // 一番近い壁を探し、その手前から壁へ向けて噴かせる
+  let best = null;
+  let bd = 1e9;
+  for (const r of w.walls) {
+    const wx = r.x + r.w / 2;
+    const wy = r.y + r.h / 2;
+    const d = Math.hypot(wx - p.x, wy - p.y);
+    if (d < bd) {
+      bd = d;
+      best = { x: wx, y: wy };
+    }
+  }
+  if (!best) return;
+  const a = Math.atan2(best.y - p.y, best.x - p.x);
+  const sx = best.x - Math.cos(a) * 26;
+  const sy = best.y - Math.sin(a) * 26;
+  w.events.emitFx('blood', sx, sy, a, 1.6);
+  w.events.emitFx('gore', sx, sy, a, 1.4);
+});
+await page.waitForTimeout(900);
+const wallBloodAfter = await wallBloodPixels();
+await shot('41-wallblood');
+
+// ---- 素手のとどめは連打で決まる ----
+// 押さえ込んだまま動けず、クリックの回数だけ進む
+const finishState = () =>
+  page.evaluate(() => {
+    const p = window.HW.game.world.player;
+    const e = window.HW.game.world.enemies.find((q) => q.id === window.HW.pinnedId);
+    return {
+      finishId: p.finishId,
+      mash: p.finishMash,
+      hits: p.finishHits,
+      x: Math.round(p.x),
+      y: Math.round(p.y),
+      enemyAlive: e ? e.alive : null,
+    };
+  });
+
+await enterHall();
+await page.evaluate(() => {
+  const w = window.HW.game.world;
+  const p = w.player;
+  p.weapon = { id: 'fists', ammo: 0, spareMags: 0 };
+  const e = w.enemies.find((q) => q.alive);
+  if (!e) return;
+  e.x = p.x + 16;
+  e.y = p.y;
+  e.knockdownTimer = 4;
+  e.state = 'knockdown';
+  e.vx = 0;
+  e.vy = 0;
+  window.HW.pinnedId = e.id;
+});
+await page.keyboard.press('Space');
+await page.waitForTimeout(250);
+const pinned = await finishState();
+await shot('42-finisher');
+
+// 動こうとしても動かない
+await page.keyboard.down('KeyA');
+await page.waitForTimeout(400);
+await page.keyboard.up('KeyA');
+const pinnedAfterMove = await finishState();
+
+// 連打して殴り切る
+for (let i = 0; i < 10; i++) await click();
+const finished = await finishState();
+
 // ---- ロビーのサービス ----
 await page.keyboard.press('F5');
 await page.waitForTimeout(400);
@@ -332,6 +433,35 @@ if (afterRelease >= 26) {
 console.log('CLEAR    ', JSON.stringify({ areaBefore, areaAfter }));
 if (areaAfter === areaBefore) {
   console.log('FAIL: クリアしても次のエリアへ進まない');
+  ok = false;
+}
+
+console.log('SCENE    ', JSON.stringify(scene));
+if (scene.walls === 0 || scene.enemies === 0) {
+  console.log('FAIL: 血と とどめ の試験に使う場面に壁か敵がいない（前提が崩れている）');
+  ok = false;
+}
+
+console.log('WALLBLOOD', JSON.stringify({ wallBloodBefore, wallBloodAfter }));
+if (wallBloodAfter < 0) {
+  console.log('FAIL: 壁の血の層が作られていない');
+  ok = false;
+} else if (wallBloodAfter <= wallBloodBefore) {
+  console.log('FAIL: 壁の手前で噴かせたのに壁が汚れていない');
+  ok = false;
+}
+
+console.log('FINISH   ', JSON.stringify({ pinned, pinnedAfterMove, finished }));
+if (pinned.finishId === 0 || !pinned.mash) {
+  console.log('FAIL: 素手で SPACE を押しても連打のとどめに入らない');
+  ok = false;
+}
+if (pinnedAfterMove.x !== pinned.x || pinnedAfterMove.y !== pinned.y) {
+  console.log('FAIL: とどめの最中に動けている');
+  ok = false;
+}
+if (finished.finishId !== 0 || finished.enemyAlive !== false) {
+  console.log('FAIL: 連打してもとどめが決まらない');
   ok = false;
 }
 

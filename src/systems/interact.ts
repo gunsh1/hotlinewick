@@ -18,7 +18,7 @@ import { T } from '../config/tuning';
 import { getWeapon, isGun, isMelee } from '../config/weapons';
 import { dist2 } from '../core/math';
 import { doorRect } from '../world/world';
-import type { Actor, Door, Enemy, Pickup } from '../world/types';
+import type { Actor, Door, Enemy, FinishStyle, Pickup } from '../world/types';
 import type { World } from '../world/world';
 
 export type AttackIntent =
@@ -262,10 +262,21 @@ export function interactLabel(i: InteractIntent): string {
   }
 }
 
-export function actionLabel(i: ActionIntent): string {
+/**
+ * とどめの表示は手にしているもので変わる。
+ * 「連打」なのか「一発」なのかは押す前に分かっていないといけない。
+ */
+const FINISH_LABEL: Record<FinishStyle, string> = {
+  pummel: 'のっかって連打',
+  stab: '刺す',
+  bash: '叩き潰す',
+  execute: '撃ち抜く',
+};
+
+export function actionLabel(i: ActionIntent, style?: FinishStyle): string {
   switch (i.kind) {
     case 'finish':
-      return 'とどめ';
+      return style ? FINISH_LABEL[style] : 'とどめ';
     case 'grab':
       return '人間盾';
     case 'release':

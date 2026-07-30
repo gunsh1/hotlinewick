@@ -29,18 +29,19 @@ export function doMeleeSwing(world: World): void {
   emitSound(world, 'melee', p.x, p.y, def.soundRadius || 80, p.id, true);
   world.events.emitFx('impact', p.x + Math.cos(p.angle) * range * 0.6, p.y + Math.sin(p.angle) * range * 0.6, p.angle, 0.5);
 
-  let hitAny = false;
   for (const e of world.enemies) {
     if (!e.alive || e.id === p.shieldId) continue;
     if (dist2(p.x, p.y, e.x, e.y) > (range + e.radius) * (range + e.radius)) continue;
     const a = Math.atan2(e.y - p.y, e.x - p.x);
     if (Math.abs(normAngle(a - p.angle)) > halfArc) continue;
-    killEnemy(world, e, 'melee', a);
-    hitAny = true;
+    // 傷は刃が入った点 ── 相手のこちら側の表面。
+    // 一定距離の前方に血を出すと、離れた相手を切った時に
+    // 何も無い床から血が湧くことになる
+    const back = e.radius * 0.6;
+    killEnemy(world, e, 'melee', a, e.x - Math.cos(a) * back, e.y - Math.sin(a) * back);
   }
 
   startRecovery(world, T.recovery.melee, 'melee');
-  if (hitAny) world.events.emitFx('blood', p.x + Math.cos(p.angle) * 20, p.y + Math.sin(p.angle) * 20, p.angle, 1);
 }
 
 /** 投擲。人間盾を掴んでいる場合は敵ごと投げ飛ばす */
@@ -182,8 +183,8 @@ export function updateThrown(world: World, dt: number): void {
         t.y += dirY * hitEnemyDist;
         const a = Math.atan2(dirY, dirX);
         if (t.blade && T.throwing.lethalIfBlade) {
-          killEnemy(world, hitEnemy, 'thrown', a);
-          world.events.emitFx('blood', t.x, t.y, a, 1);
+          // 刃が刺さった点から血が出る
+          killEnemy(world, hitEnemy, 'thrown', a, t.x, t.y);
         } else {
           // 鈍器は気絶させる。ここから奪取やフィニッシュへ繋がる
           hitEnemy.stunTimer = Math.max(hitEnemy.stunTimer, T.throwing.stunTime);
@@ -219,12 +220,19 @@ export function updateThrown(world: World, dt: number): void {
   world.thrown.length = w;
 }
 
-/** 投擲物が落ちて拾えるようになる */
+/**
+ * 投擲物が落ちて拾えるようになる。
+ *
+ * 落ちた音は「プレイヤー由来」にしない。
+ * 敵はそこへ様子を見に行くが、こちらの位置を知ったことにはならない ──
+ * つまり物を投げるのは、囮として使える。壁の向こうへバットを投げて
+ * 部屋の敵を引っ張り出し、空いた側を通り抜ける、という手が成立する。
+ */
 function land(world: World, x: number, y: number, t: { alive: boolean; weapon: { id: string; ammo: number; spareMags: number }; angle: number }): void {
   t.alive = false;
   if (!T.throwing.dropOnImpact) return;
   createPickup(world, x, y, { ...t.weapon }, t.angle, 0.15);
-  emitSound(world, 'weapondrop', x, y, 110, 0, false);
+  emitSound(world, 'weapondrop', x, y, T.throwing.landSoundRadius, 0, false);
 }
 
 /**

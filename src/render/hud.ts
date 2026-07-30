@@ -25,6 +25,7 @@ import {
   resolveAttack,
   resolveInteract,
 } from '../systems/interact';
+import { finishStyleFor } from '../systems/gunfu';
 import { drawText, drawTextOutlined, textWidth } from './font';
 import { drawJpText, drawJpTextOutlined, jpTextWidth } from './jpfont';
 import { CHEATS } from '../dev/cheats';
@@ -183,11 +184,21 @@ export function drawHud(
   drawSlots(ctx, world, theme, barY - 21);
 
   // ---- 中央下：状況判定の表示 ----
-  if (p.alive && !world.cleared) {
+  if (p.alive && p.finishId !== 0 && p.finishMash) {
+    // 押さえ込んでいる間は、連打しろということだけ出す。
+    // 他の操作は一切通らないので、並べたら嘘になる。
+    // 残りの打数を棒で出す。数字だと読んでいる間に手が止まる
+    const text = `連打  ${'|'.repeat(Math.max(0, p.finishHits))}`;
+    const tw = jpTextWidth(text, 13);
+    ctx.fillStyle = 'rgba(0,0,0,0.82)';
+    ctx.fillRect(Math.round(W / 2 - tw / 2) - 7, barY - 39, tw + 14, 18);
+    drawJpText(ctx, text, W / 2, barY - 36, '#ff2e4d', 13, 'center');
+  } else if (p.alive && !world.cleared) {
     const parts: string[] = [`左 ${attackLabel(resolveAttack(world))}`];
     const ul = interactLabel(resolveInteract(world));
     if (ul !== '-') parts.push(`右 ${ul}`);
-    const al = actionLabel(resolveAction(world));
+    const action = resolveAction(world);
+    const al = actionLabel(action, action.kind === 'finish' ? finishStyleFor(world) : undefined);
     if (al !== '-') parts.push(`SPACE ${al}`);
     const text = parts.join('   ');
     const tw = jpTextWidth(text, 11);

@@ -123,6 +123,7 @@ function updateEnemy(world: World, e: Enemy, dt: number): void {
   }
 
   // ---- 知覚 ----
+  const sawBefore = e.seesPlayer;
   const sees = canSeePlayer(world, e);
   e.seesPlayer = sees;
 
@@ -138,6 +139,17 @@ function updateEnemy(world: World, e: Enemy, dt: number): void {
       // 気づかれた瞬間を頭上に出す。反応時間ぶんの猶予があることを
       // 画で伝えないと、撃たれてから初めて見つかったと分かることになる
       e.alertPop = 0.6;
+    } else if (!sawBefore) {
+      // 既に交戦中の敵が、見失っていた相手をもう一度捉えた。
+      //
+      // 上の分岐は戦闘状態に入る瞬間にしか通らないので、
+      // ここを入れないと物陰から出た瞬間に 0 フレームで撃たれる。
+      // 「見えた」と「撃った」が同じフレームだと、避ける余地がどこにも無い
+      e.reactionTimer = Math.max(
+        e.reactionTimer,
+        T.enemy.reacquireTime * getDifficulty().reactionMul,
+      );
+      e.alertPop = Math.max(e.alertPop, 0.3);
     }
     // 見つけた瞬間に叫ぶ。これが連鎖の起点になる
     shout(world, e);
@@ -160,6 +172,9 @@ function updateEnemy(world: World, e: Enemy, dt: number): void {
     case 'search':
       search(world, e, dt);
       break;
+    case 'return':
+      returnHome(world, e, dt);
+      break;
     case 'patrol':
       patrol(world, e, dt);
       break;
@@ -177,7 +192,8 @@ function combat(world: World, e: Enemy, dt: number, sees: boolean): void {
   const pr = paramsFor(e.type);
 
   if (!p.alive) {
-    e.state = 'idle';
+    // 相手が死んだら持ち場へ帰る。倒れた場所に集まったまま固まらない
+    e.state = 'return';
     e.stateTime = 0;
     e.hasTarget = false;
     return;
@@ -299,10 +315,34 @@ function search(world: World, e: Enemy, dt: number): void {
   moveCircleEnemy(world, e, dt);
 
   if (e.stateTime > T.enemy.searchTime) {
+    // 諦める。ここでこちらのことを忘れる
     e.hasTarget = false;
-    e.state = e.patrol.length > 0 ? 'patrol' : 'idle';
+    e.lastKnownAge = 999;
+    e.state = e.patrol.length > 0 ? 'patrol' : 'return';
     e.stateTime = 0;
   }
+}
+
+/**
+ * 諦めて持ち場へ帰る。
+ *
+ * 帰るという行動があること自体が仕掛けになっている。
+ * 音を鳴らして部屋から引っ張り出し、空いた側を通り抜ける ──
+ * それが一度きりの技で終わらないのは、彼らが戻ってくるからで、
+ * 逆に「戻る途中」という無防備な時間もそこで生まれる。
+ *
+ * 帰り道は経路探索に任せる。引っ張り出された先が別の部屋なら、
+ * 壁を回り込んで帰る必要がある。
+ */
+function returnHome(world: World, e: Enemy, dt: number): void {
+  const d2 = dist2(e.x, e.y, e.homeX, e.homeY);
+  if (d2 < T.enemy.returnDist ** 2 || e.stateTime > 14) {
+    e.state = e.patrol.length > 0 ? 'patrol' : 'idle';
+    e.stateTime = 0;
+    return;
+  }
+  faceToward(e, e.homeX, e.homeY, dt);
+  moveToward(world, e, e.homeX, e.homeY, T.enemy.returnSpeed, dt);
 }
 
 function patrol(world: World, e: Enemy, dt: number): void {

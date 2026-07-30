@@ -107,14 +107,17 @@ export function updateBullets(world: World, dt: number): void {
             world.player.shieldHp -= 1;
             world.events.emitFx('blood', b.x, b.y, Math.atan2(dirY, dirX), 0.8);
             if (world.player.shieldHp <= 0) {
-              killEnemy(world, e, 'bullet', Math.atan2(dirY, dirX));
+              killEnemy(world, e, 'bullet', Math.atan2(dirY, dirX), b.x, b.y);
             }
             b.alive = false;
             break;
           }
           const ang = Math.atan2(dirY, dirX);
           const wasClose = dist2(b.x, b.y, world.player.x, world.player.y) < 90 * 90;
-          killEnemy(world, e, 'bullet', ang);
+          // 傷は着弾点。体の中心ではない。
+          // どこに当たったかが血の出方に出ることで、
+          // 部屋を見返した時に「何がどう起きたか」が読める
+          killEnemy(world, e, 'bullet', ang, b.x, b.y);
           // 散弾は至近で当たると原型が残らない。
           // 「どの武器で殺したか」が死体に残ると、部屋を見返した時に
           // 自分が何をしたかが読める
@@ -131,7 +134,7 @@ export function updateBullets(world: World, dt: number): void {
         }
         case 'actor': {
           // 巻き込まれた側。撃った本人が誰であっても止まらない
-          killActor(world, hit.actor!, Math.atan2(dirY, dirX));
+          killActor(world, hit.actor!, Math.atan2(dirY, dirX), b.x, b.y);
           b.alive = false;
           break;
         }

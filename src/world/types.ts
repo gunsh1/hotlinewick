@@ -25,6 +25,8 @@ export type AiState =
   | 'patrol'
   | 'investigate'
   | 'search'
+  /** 諦めて持ち場へ帰っている。ここに入ったら、もうこちらを覚えていない */
+  | 'return'
   | 'combat'
   | 'stunned'
   | 'knockdown'
@@ -88,18 +90,24 @@ export interface Player {
   /**
    * とどめ。
    *
-   * 一瞬で終わらせず、馬乗りになって何度も殴る。
-   * 一撃で消えると「倒した」だけになるが、間があると
-   * その数秒は無防備で、周りの敵が寄ってくる時間になる。
-   * つまり演出であると同時に、とどめを刺すかどうかの判断材料でもある。
+   * 手に持っているものでまるごと変わる。素手は馬乗りになって連打、
+   * 刃物は刺して一発、鈍器は叩いて一発、銃は弾 1 発。
+   * どれもその場から動けないが、素手だけが長く掛かる。
+   * それが「武器を持っているかどうか」の値段になっている。
    */
   finishId: number;
   /** 残りの打撃回数 */
   finishHits: number;
-  /** 次の一撃まで */
+  /** 次の一撃まで（素手では連打の受付間隔、武器では溜め） */
   finishNext: number;
   /** 演出用。0..1 で振りかぶり → 当たる */
   finishSwing: number;
+  /** とどめの種類。描画と HUD の表示がこれを読む */
+  finishStyle: FinishStyle;
+  /** 連打で進むか（素手のみ）。false なら時間で自動的に決まる */
+  finishMash: boolean;
+  /** 連打が途切れている時間。長いと振りほどかれる */
+  finishIdle: number;
   /**
    * とどめを始めた位置。毎フレームここへ戻す。
    * その場から動けないことが、この数秒を危うくしている本体なので、
@@ -127,6 +135,15 @@ export interface Player {
 }
 
 export type PlayerOutfit = 'casual' | 'suit' | 'bloody';
+
+/**
+ * とどめの種類。
+ *   pummel  馬乗りになって連打で殴る（素手、または弾切れの銃）
+ *   stab    刺す（ナイフ・斧）
+ *   bash    叩き潰す（バット）
+ *   execute 至近距離で撃つ。弾を 1 発使う
+ */
+export type FinishStyle = 'pummel' | 'stab' | 'bash' | 'execute';
 
 export type PlayerAction =
   | 'none'
@@ -198,6 +215,13 @@ export interface Enemy {
   waitTimer: number;
   /** 巡回がない敵が向く既定方向 */
   homeAngle: number;
+  /**
+   * 持ち場。諦めた後ここへ帰る。
+   * 帰る先が無いと、音で引っ張り出した敵がその場に居座り、
+   * 一度騒いだ部屋の配置が二度と元に戻らなくなる。
+   */
+  homeX: number;
+  homeY: number;
 
   shoutCooldown: number;
   /** 正面装甲を持つ（heavy） */

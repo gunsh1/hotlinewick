@@ -498,6 +498,8 @@ export class Game {
 
     // ---- 演出 ----
     const theme = this.theme;
+    // 血が当たって止まるもの。ドアが開けば変わるので毎フレーム渡す
+    this.renderer.effects.setBlockers(w.bulletBlockers);
     for (const fx of w.events.fx) {
       this.renderer.effects.spawn(fx, theme);
     }

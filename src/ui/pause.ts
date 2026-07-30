@@ -53,6 +53,16 @@ const CONTROLS: [string, string][] = [
   ['前後のエリア', '[  ]'],
 ];
 
+/**
+ * 表に収まらない仕掛け。
+ * どちらも「押せるキー」ではなく「そのキーが何を起こすか」なので、
+ * 割り当ての一覧に混ぜると読み落とされる。
+ */
+const NOTES: string[] = [
+  'とどめは持ち物で変わる。素手は連打、刃物と鈍器は一発、銃は弾 1 発',
+  '投げた物の音に敵は寄る。しばらくすると忘れて持ち場へ帰る',
+];
+
 export interface PauseInfo {
   /** 章とエリアの名前 */
   missionName: string;
@@ -204,9 +214,13 @@ export class PauseMenu {
   }
 
   private drawControls(ctx: CanvasRenderingContext2D, W: number, H: number): void {
-    const lh = Math.max(9, Math.min(13, Math.floor((H - 90) / CONTROLS.length)));
-    const bw = Math.min(W - 30, 330);
-    const bh = CONTROLS.length * lh + 22;
+    // 注釈のぶんも含めて高さを決める。行の高さから逆算しないと、
+    // 画面の低い環境で下の行が枠の外へ落ちる
+    const rows = CONTROLS.length + NOTES.length + 1;
+    const lh = Math.max(8, Math.min(13, Math.floor((H - 74) / rows)));
+    const nh = Math.max(8, lh - 1);
+    const bw = Math.min(W - 24, 342);
+    const bh = CONTROLS.length * lh + NOTES.length * nh + 26;
     const x = Math.round(W / 2 - bw / 2);
     const y = Math.round(H / 2 - bh / 2);
 
@@ -218,14 +232,25 @@ export class PauseMenu {
     ctx.fillRect(x, y + bh - 1, bw, 1);
     ctx.globalAlpha = 1;
 
+    // 行間より大きい字は出さない。溢れると全部が重なって読めなくなる
+    const ts = Math.min(10, lh);
     CONTROLS.forEach(([k, v], i) => {
-      const ly = y + 10 + i * lh;
-      drawJpText(ctx, k, x + 9, ly, STEEL, 10);
-      drawJpText(ctx, v, x + bw - 9 - jpTextWidth(v, 10), ly, GOLD, 10);
+      const ly = y + 9 + i * lh;
+      drawJpText(ctx, k, x + 9, ly, STEEL, ts);
+      drawJpText(ctx, v, x + bw - 9 - jpTextWidth(v, ts), ly, GOLD, ts);
+    });
+
+    const ny = y + 12 + CONTROLS.length * lh;
+    ctx.fillStyle = GOLD;
+    ctx.globalAlpha = 0.35;
+    ctx.fillRect(x + 9, ny - 3, bw - 18, 1);
+    ctx.globalAlpha = 1;
+    NOTES.forEach((t, i) => {
+      drawJpText(ctx, t, x + 9, ny + 3 + i * nh, STEEL_DIM, 9);
     });
 
     ctx.globalAlpha = 0.6 + 0.4 * Math.sin(this.age * 6);
-    drawJpTextBold(ctx, 'もどる', W / 2, y + bh + 8, GOLD_HI, 12, 'center');
+    drawJpTextBold(ctx, 'もどる', W / 2, y + bh + 6, GOLD_HI, 12, 'center');
     ctx.globalAlpha = 1;
     void INK;
   }
