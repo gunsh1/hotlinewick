@@ -530,7 +530,7 @@ export function killActor(
   a.alive = false;
   createCorpse(world, a.x, a.y, impactAngle, a.who === 'daisy' || a.who === 'dog' ? 'dog' : 'civilian');
   // 血は当たった点から。客だからといって綺麗に死ぬわけではない
-  world.events.emitFx('blood', woundX ?? a.x, woundY ?? a.y, impactAngle, 1.4);
-  world.events.emitFx('gore', woundX ?? a.x, woundY ?? a.y, impactAngle, 0.5);
+  world.events.emitFx('blood', woundX ?? a.x, woundY ?? a.y, impactAngle, 1.0);
+  world.events.emitFx('gore', woundX ?? a.x, woundY ?? a.y, impactAngle, 0.3);
   emitSound(world, 'bodyfall', a.x, a.y, 95, a.id, false);
 }

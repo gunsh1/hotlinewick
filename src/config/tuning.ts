@@ -358,13 +358,19 @@ export const TUNING = {
 
   /** 演出 */
   fx: {
-    // 一撃で死ぬゲームなので、死の重さは血の量でしか出せない。
-    // 参考にしている見た目でも、血は人物より大きく描かれている
-    bloodParticles: 38,
+    /**
+     * 一発の傷から飛ぶ滴の数。
+     *
+     * 量は実物に寄せる。人ひとりぶんの血より多く出してしまうと、
+     * 一人殺すたびに床が赤く塗り潰されて、
+     * 何人どこで死んだのかが逆に読めなくなる。
+     * 重さは量ではなく、傷の位置と飛ぶ向きで出す。
+     */
+    bloodParticles: 18,
     /** 動脈から噴く筋。速く・遠くまで飛び、壁に届く */
-    arterialStreaks: 7,
+    arterialStreaks: 3,
     /** 血の粒が壁に届いた時、そこに残る飛沫の大きさ */
-    wallSplat: 7,
+    wallSplat: 4,
     glassParticles: 14,
     casingLife: 6.0,
     bloodPoolLife: 999,

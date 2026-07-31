@@ -86,16 +86,19 @@ export function isBossImmune(e: Enemy, source: DamageSource): boolean {
 }
 
 /**
- * 傷の位置ごとの血の量。
+ * 死に方ごとの肉片の量。
+ *
  * 撃たれた死は綺麗に、殴られ潰された死は汚く、で区別が付くようにする。
+ * 弾で飛ぶのは組織が少しだけで、体そのものは壊れない。
+ * 銃で人が破裂すると、殴り殺すことの意味が無くなる。
  */
 const GORE_POWER: Record<DamageSource, number> = {
-  bullet: 0.55,
-  melee: 0.9,
-  thrown: 0.8,
-  doorkick: 1.2,
-  flung: 1.2,
-  finish: 1.5,
+  bullet: 0.3,
+  melee: 0.55,
+  thrown: 0.3,
+  doorkick: 0.8,
+  flung: 0.8,
+  finish: 0.9,
 };
 
 /**
@@ -142,7 +145,7 @@ export function killEnemy(
   const wy = woundY ?? e.y;
   createCorpse(world, e.x, e.y, impactAngle, e.type);
   // 血は傷から出る。死体の下に湧くのではなく、当たった点から前へ吹く
-  world.events.emitFx('blood', wx, wy, impactAngle, source === 'finish' ? 1.8 : 1.2);
+  world.events.emitFx('blood', wx, wy, impactAngle, source === 'finish' ? 1.25 : 0.95);
   world.events.emitFx('gore', wx, wy, impactAngle, GORE_POWER[source]);
 
   // 武器を落とす。ここが「次の武器」の供給源になる
@@ -188,8 +191,8 @@ export function killPlayer(
   p.guarding = false;
   p.shieldId = 0;
   createCorpse(world, p.x, p.y, impactAngle, 'player');
-  world.events.emitFx('blood', woundX ?? p.x, woundY ?? p.y, impactAngle, 1.8);
-  world.events.emitFx('gore', woundX ?? p.x, woundY ?? p.y, impactAngle, 0.7);
+  world.events.emitFx('blood', woundX ?? p.x, woundY ?? p.y, impactAngle, 1.3);
+  world.events.emitFx('gore', woundX ?? p.x, woundY ?? p.y, impactAngle, 0.4);
   emitSound(world, 'bodyfall', p.x, p.y, 95, p.id, false);
 
   // 持っていた武器を落とす

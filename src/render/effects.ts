@@ -203,7 +203,7 @@ export class Effects {
 
       case 'blood': {
         this.spray(fx.x, fx.y, fx.angle, fx.power, theme.blood);
-        this.paintBlood(fx.x, fx.y, 12 * fx.power, theme.blood, fx.angle);
+        this.paintBlood(fx.x, fx.y, 6.5 * fx.power, theme.blood, fx.angle);
         this.shake += 1.8 * fx.power;
         this.hitStop = Math.max(this.hitStop, T.fx.hitStopKill);
         break;
@@ -422,7 +422,7 @@ export class Effects {
 
       case 'finish': {
         // 全方位に噴く。とどめは「向き」ではなく「潰した」の絵
-        const n = Math.round(T.fx.bloodParticles * 2.2 * fx.power);
+        const n = Math.round(T.fx.bloodParticles * fx.power);
         for (let i = 0; i < n; i++) {
           const a = r.range(0, 6.28);
           this.add({
@@ -438,8 +438,8 @@ export class Effects {
             color: theme.blood,
           });
         }
-        this.spray(fx.x, fx.y, fx.angle, fx.power * 1.2, theme.blood);
-        this.paintBlood(fx.x, fx.y, 22 * fx.power, theme.blood, fx.angle);
+        this.spray(fx.x, fx.y, fx.angle, fx.power * 0.85, theme.blood);
+        this.paintBlood(fx.x, fx.y, 11 * fx.power, theme.blood, fx.angle);
         this.shake += 8;
         this.hitStop = Math.max(this.hitStop, T.fx.hitStopFinish);
         break;
@@ -451,7 +451,7 @@ export class Effects {
        * 「時間を掛けて殺した」ことが後から見て分かる。
        */
       case 'pummel': {
-        for (let i = 0; i < 14; i++) {
+        for (let i = 0; i < 7; i++) {
           const a = fx.angle + r.spread(1.3);
           this.add({
             kind: 'blood',
@@ -466,7 +466,7 @@ export class Effects {
             color: theme.blood,
           });
         }
-        this.paintBlood(fx.x, fx.y, 6.5, theme.blood, fx.angle);
+        this.paintBlood(fx.x, fx.y, 3.5, theme.blood, fx.angle);
         this.shake += T.finisher.shake;
         this.hitStop = Math.max(this.hitStop, T.finisher.hitStop);
         break;
@@ -479,7 +479,7 @@ export class Effects {
        * 血だけだと「赤い霧」に見えてしまい、質量が出ない。
        */
       case 'gore': {
-        const n = Math.round(12 * fx.power);
+        const n = Math.round(7 * fx.power);
         for (let i = 0; i < n; i++) {
           const a = fx.angle + r.spread(2.2);
           this.add({
@@ -495,8 +495,9 @@ export class Effects {
             color: r.next() > 0.6 ? shade(theme.blood, 0.55) : theme.blood,
           });
         }
-        // 骨の欠片。白を少し混ぜると一気に生々しくなる
-        for (let i = 0; i < 4; i++) {
+        // 骨の欠片。白を少し混ぜると一気に生々しくなる。
+        // 混ぜすぎると骨だらけになるので、潰された死に方の時だけ多くする
+        for (let i = 0; i < Math.round(3 * fx.power); i++) {
           const a = r.range(0, 6.28);
           this.add({
             kind: 'gore',
@@ -576,9 +577,9 @@ export class Effects {
     const buf = new PixelBuf(size, size);
     const c = size / 2;
     const dark = shade(color, 0.6);
-    buf.oriented(c, c, this.rng.range(3, 6), this.rng.range(1.2, 2.4), angle, color);
+    buf.oriented(c, c, this.rng.range(2.5, 4.5), this.rng.range(0.9, 1.8), angle, color);
     // 引きずった端から散る細かい滴。1px なので四角には見えない
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 4; i++) {
       const a = angle + this.rng.spread(0.6);
       const d = this.rng.range(2, 8);
       buf.setHex(Math.round(c + Math.cos(a) * d), Math.round(c + Math.sin(a) * d), dark);
@@ -608,7 +609,7 @@ export class Effects {
     if (!ctx) return;
     const r = this.rng;
     const rad = T.fx.wallSplat * power;
-    const drip = rad * r.range(2.2, 4.2);
+    const drip = rad * r.range(1.6, 3.0);
     const size = Math.ceil(rad * 2 + drip + 6);
     const buf = new PixelBuf(size, size);
     const cx = size / 2;
@@ -618,14 +619,14 @@ export class Effects {
 
     // 当たって潰れた塊。飛んできた向きに直交する方向へ広がる
     const across = angle + Math.PI / 2;
-    for (let i = 0; i < 6; i++) {
-      const d = r.spread(rad * 0.9);
-      buf.circle(cx + Math.cos(across) * d, cy + Math.sin(across) * d, r.range(rad * 0.35, rad * 0.7), color);
+    for (let i = 0; i < 4; i++) {
+      const d = r.spread(rad * 0.8);
+      buf.circle(cx + Math.cos(across) * d, cy + Math.sin(across) * d, r.range(rad * 0.3, rad * 0.65), color);
     }
     buf.circle(cx, cy, rad * 0.34, hot);
 
     // 垂れ。太さが下へ細っていく筋
-    const drips = r.int(2, 4);
+    const drips = r.int(1, 3);
     for (let i = 0; i < drips; i++) {
       const ox = r.spread(rad * 1.1);
       const len = drip * r.range(0.45, 1);
@@ -640,7 +641,7 @@ export class Effects {
     }
 
     // 弾けた細かい飛沫。飛んできた向きの反対側へ跳ね返る
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 9; i++) {
       const a = angle + Math.PI + r.spread(1.5);
       const d = r.range(rad, rad * 3.2);
       buf.setHex(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d), dark);
@@ -659,9 +660,13 @@ export class Effects {
   /**
    * 血だまり。
    *
-   * 参考にしている見た目では血がキャラクターより大きく、
-   * 明るい原色の赤で、輪郭が不定形に崩れている。
    * 円を重ねた塊 + 放射状の飛沫 + 細い尾、の 3 要素で作る。
+   * 輪郭は不定形に崩す。
+   *
+   * 量は実物に寄せる。人ひとりぶんより多く出すと、
+   * 一人殺すごとに床が塗り潰されて、何人どこで死んだのかが読めなくなる。
+   * 血だまりの意味は「そこで誰かが死んだ」という記録なので、
+   * 重ねて赤一色になった時点でその意味が消える。
    *
    * 飛沫に四角は使わない。飛んだ滴は必ず飛んだ向きに伸びているので、
    * 回転した細い筋（oriented）で描く。四角を並べると、
@@ -687,37 +692,37 @@ export class Effects {
 
     // 中心の塊。円を重ねて縁を崩す
     buf.circle(c, c, r, mid);
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 6; i++) {
       const a = rng.range(0, 6.28);
-      const d = rng.range(0, r * 1.15);
-      buf.circle(c + Math.cos(a) * d, c + Math.sin(a) * d, rng.range(r * 0.4, r * 0.9), mid);
+      const d = rng.range(0, r * 0.9);
+      buf.circle(c + Math.cos(a) * d, c + Math.sin(a) * d, rng.range(r * 0.35, r * 0.75), mid);
     }
-    buf.circle(c, c, r * 0.5, shade(color, 1.15));
+    buf.circle(c, c, r * 0.45, shade(color, 1.15));
 
     // 攻撃方向へ伸びる飛沫の帯。滴は飛んだ向きに伸びる
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 14; i++) {
       const a = dirAngle + rng.spread(0.8);
       const d = rng.range(r * 0.9, reach);
       const near = d < reach * 0.65;
       buf.oriented(
         c + Math.cos(a) * d,
         c + Math.sin(a) * d,
-        near ? rng.range(1.6, 3.4) : rng.range(0.8, 1.8),
-        near ? rng.range(0.7, 1.4) : 0.5,
+        near ? rng.range(1.2, 2.6) : rng.range(0.8, 1.6),
+        near ? rng.range(0.6, 1.1) : 0.5,
         a,
         near ? mid : dark,
       );
     }
 
     // 全方位の細かい飛び散り。1px なので形を持たない
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 14; i++) {
       const a = rng.range(0, 6.28);
       const d = rng.range(r, reach * 0.8);
       buf.setHex(Math.round(c + Math.cos(a) * d), Math.round(c + Math.sin(a) * d), dark);
     }
 
     // 尾を引く筋。塊から外へ流れ出た線
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 3; i++) {
       const a = dirAngle + rng.spread(1.1);
       const d0 = rng.range(r * 0.8, r * 1.6);
       const d1 = rng.range(reach * 0.55, reach);
