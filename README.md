@@ -16,12 +16,26 @@ npm run dev      # http://localhost:5173
 ```
 
 ```
-npm test         # ロジック・ステージ配置・到達可能性・物語のテスト（680 件）
+npm test         # ロジック・ステージ配置・到達可能性・物語のテスト（768 件）
 npm run build    # 型チェック + 本番ビルド
 npm run smoke    # 実ブラウザで操作して例外と描画を確認（要 npm run dev）
 ```
 
 `npm run smoke` は初回のみ `npx playwright install chromium` が必要。
+
+## 公開
+
+`master` へ push すると [.github/workflows/pages.yml](.github/workflows/pages.yml) が
+テストを通してからビルドし、GitHub Pages へ出す。
+`https://<ユーザ名>.github.io/<リポジトリ名>/`
+
+ビルドは `base: './'`（[vite.config.ts](vite.config.ts)）で相対パスにしてある。
+GitHub Pages はリポジトリ名がそのまま階層になるので、
+絶対パスで出すと `/assets/...` を取りに行って 404 になる。
+相対にしておけば、直下に置いても階層の下に置いてもそのまま動く。
+
+`dist/` は git に入れない。ビルド成果物をコミットすると、
+中身が古いのか新しいのかを人間が覚えていないといけなくなる。
 
 ## 操作
 

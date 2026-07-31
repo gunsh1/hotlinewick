@@ -313,12 +313,10 @@ export class TitleScreen {
     heavy(ctx, 'HOTLINE', cx, top, STEEL, scale);
     heavy(ctx, 'WICK', cx, top + h1 + scale, GOLD_HI, scale, GOLD);
 
+    // 副題は置かない。
+    // ロゴの下に説明を添えると、題が自分で自分を売り込むことになる。
+    // 罫二本で挟まれた名前だけの方が、この店の register に合う
     void w2;
-
-    if (big) {
-      const sub = 'ガンフー・アクション';
-      drawJpTextBold(ctx, sub, cx, top + h1 * 2 + scale + 10, STEEL_DIM, 10, 'center');
-    }
   }
 
   private drawMenu(ctx: CanvasRenderingContext2D, W: number, H: number): void {
