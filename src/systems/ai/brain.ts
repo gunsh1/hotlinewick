@@ -135,7 +135,12 @@ function updateEnemy(world: World, e: Enemy, dt: number): void {
     if (e.state !== 'combat') {
       e.state = 'combat';
       e.stateTime = 0;
-      e.reactionTimer = T.enemy.reactionTime * getDifficulty().reactionMul;
+      // 上書きではなく長い方を残す。開幕の猶予をここで潰すと、
+      // 「最初から見えていた敵」だけが猶予なしで撃ってくることになる
+      e.reactionTimer = Math.max(
+        e.reactionTimer,
+        T.enemy.reactionTime * getDifficulty().reactionMul,
+      );
       // 気づかれた瞬間を頭上に出す。反応時間ぶんの猶予があることを
       // 画で伝えないと、撃たれてから初めて見つかったと分かることになる
       e.alertPop = 0.6;

@@ -71,8 +71,11 @@ const a1: LevelData = {
     { x: 460, y: 380, dir: 'h', len: 140 },
   ],
   enemies: [
-    // 最初の 1 体は近接。素手でも崩せる相手を必ず先に置く
-    { x: 230, y: 390, type: 'melee', angle: 180, outfit: 'suit', weapon: 'bat' },
+    // 最初の 1 体は近接。素手でも崩せる相手を必ず先に置く。
+    // 背を向けさせる。素手で丸腰の場面で正面から突っ込ませると、
+    // 選ぶ余地の無いまま殴り殺されて終わる（実測 1.1 秒）。
+    // 背中を見せていれば、忍び寄るか置いて逃げるかを自分で決められる
+    { x: 230, y: 390, type: 'melee', angle: 0, outfit: 'suit', weapon: 'bat' },
     { x: 420, y: 300, type: 'pistol', angle: 180, outfit: 'suit' },
     { x: 680, y: 120, type: 'smg', angle: 180, outfit: 'suit' },
     { x: 420, y: 520, type: 'shotgun', angle: 180, outfit: 'suit' },
@@ -165,8 +168,8 @@ const a2: LevelData = {
     { x: 420, y: 320, dir: 'h', len: 120 },
   ],
   enemies: [
-    { x: 200, y: 200, type: 'pistol', angle: 90, outfit: 'suit' },
-    { x: 200, y: 480, type: 'melee', angle: 90, outfit: 'suit' },
+    { x: 200, y: 200, type: 'rifle', angle: 90, outfit: 'suit' },
+    { x: 200, y: 480, type: 'smg', angle: 90, outfit: 'suit' },
     { x: 460, y: 200, type: 'smg', angle: 180, outfit: 'suit' },
     { x: 460, y: 530, type: 'shotgun', angle: 180, outfit: 'suit' },
     { x: 720, y: 200, type: 'heavy', angle: 180, outfit: 'suit' },

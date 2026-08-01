@@ -119,7 +119,10 @@ export function createEnemy(
     weapon: makeWeapon(wid),
     state: patrol.length > 0 ? 'patrol' : 'idle',
     stateTime: 0,
-    reactionTimer: 0,
+    // 生まれた直後は撃てない。
+    // エリアの開幕にこちらを見ている敵がいても、振り向く時間だけは必ずある。
+    // 途中で湧く増援にも同じ猶予が要るので、生成そのものに持たせる
+    reactionTimer: T.enemy.spawnGrace,
     fireCooldown: 0,
     reloadTimer: 0,
     burstLeft: 0,

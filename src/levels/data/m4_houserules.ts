@@ -194,11 +194,11 @@ const a3: LevelData = {
     { x: 1040, y: 440, dir: 'h', len: 100 },
   ],
   enemies: [
-    { x: 330, y: 180, type: 'pistol', angle: 90, outfit: 'suit' },
+    { x: 330, y: 180, type: 'rifle', angle: 90, outfit: 'suit' },
     { x: 700, y: 180, type: 'shotgun', angle: 90, outfit: 'suit' },
     { x: 1090, y: 170, type: 'smg', angle: 90, outfit: 'suit' },
     { x: 420, y: 640, type: 'melee', angle: -90, outfit: 'suit' },
-    { x: 790, y: 640, type: 'pistol', angle: -90, outfit: 'suit' },
+    { x: 790, y: 640, type: 'smg', angle: -90, outfit: 'suit' },
     { x: 930, y: 620, type: 'heavy', angle: -90, outfit: 'suit' },
     { x: 640, y: 370, type: 'pistol', angle: 180, outfit: 'suit', patrol: [[640, 370], [1120, 370]] },
   ],

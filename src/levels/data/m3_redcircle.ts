@@ -293,14 +293,14 @@ const a4: LevelData = {
   ],
   enemies: [
     { x: 340, y: 250, type: 'pistol', angle: 0, outfit: 'suit', patrol: [[340, 250], [620, 250]] },
-    { x: 800, y: 260, type: 'smg', angle: 180, outfit: 'suit' },
+    { x: 800, y: 260, type: 'pistol', angle: 180, outfit: 'suit' },
     { x: 480, y: 440, type: 'melee', angle: 0, outfit: 'suit' },
     { x: 720, y: 460, type: 'shotgun', angle: 180, outfit: 'suit' },
     { x: 380, y: 740, type: 'pistol', angle: 0, outfit: 'suit' },
     { x: 820, y: 740, type: 'melee', angle: 180, outfit: 'suit' },
     { x: 1040, y: 200, type: 'pistol', angle: 180, outfit: 'suit' },
     { x: 1140, y: 300, type: 'smg', angle: 180, outfit: 'suit' },
-    { x: 1060, y: 700, type: 'heavy', angle: 180, outfit: 'suit' },
+    { x: 1060, y: 700, type: 'pistol', angle: 180, outfit: 'suit' },
   ],
   pickups: [
     { x: 170, y: 400, weapon: 'silenced' },

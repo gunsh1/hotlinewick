@@ -79,7 +79,7 @@ const a1: LevelData = {
     // 壁 1 枚を挟んで音が届く距離。一発で 2 体が動くことを最初に体験させる
     { x: 560, y: 500, type: 'melee', angle: 180, outfit: 'suit' },
     { x: 620, y: 660, type: 'pistol', angle: 180, outfit: 'suit' },
-    { x: 840, y: 240, type: 'smg', angle: 90, outfit: 'suit', patrol: [[840, 240], [1000, 240], [1000, 380]] },
+    { x: 840, y: 240, type: 'pistol', angle: 90, outfit: 'suit', patrol: [[840, 240], [1000, 240], [1000, 380]] },
     { x: 900, y: 600, type: 'pistol', angle: -90, outfit: 'suit' },
   ],
   pickups: [
@@ -162,10 +162,10 @@ const a2: LevelData = {
     { x: 380, y: 200, type: 'melee', angle: 90, outfit: 'suit' },
     { x: 540, y: 120, type: 'pistol', angle: 180, outfit: 'suit', patrol: [[540, 120], [340, 250]] },
     { x: 400, y: 520, type: 'shotgun', angle: 0, outfit: 'suit' },
-    { x: 760, y: 320, type: 'smg', angle: 180, outfit: 'suit' },
+    { x: 760, y: 320, type: 'pistol', angle: 180, outfit: 'suit' },
     { x: 1080, y: 250, type: 'pistol', angle: 180, outfit: 'suit', patrol: [[1080, 250], [1080, 100]] },
     { x: 820, y: 730, type: 'melee', angle: -90, outfit: 'suit' },
-    { x: 1080, y: 700, type: 'pistol', angle: 180, outfit: 'suit' },
+    { x: 1080, y: 700, type: 'melee', angle: 180, outfit: 'suit' },
   ],
   pickups: [
     { x: 160, y: 200, weapon: 'knife' },
@@ -244,7 +244,7 @@ const a3: LevelData = {
     { x: 620, y: 660, type: 'melee', angle: 180, outfit: 'suit' },
     // 重装。正面からは弾かれるので、近づくか回り込むしかない
     { x: 700, y: 300, type: 'heavy', angle: 180, outfit: 'suit' },
-    { x: 780, y: 690, type: 'smg', angle: 180, outfit: 'suit' },
+    { x: 780, y: 690, type: 'pistol', angle: 180, outfit: 'suit' },
     { x: 960, y: 250, type: 'pistol', angle: 180, outfit: 'suit', patrol: [[960, 250], [1140, 250]] },
     { x: 960, y: 690, type: 'shotgun', angle: 180, outfit: 'suit' },
     { x: 1120, y: 480, type: 'pistol', angle: 180, outfit: 'suit' },

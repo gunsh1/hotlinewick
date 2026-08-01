@@ -92,13 +92,18 @@ const a2: LevelData = {
     { x: 980, y: 400, dir: 'h', len: 120 },
   ],
   enemies: [
-    { x: 180, y: 200, type: 'pistol', angle: 90, outfit: 'coat', patrol: [[180, 200], [180, 520]] },
+    // 側廊の見張り。開幕にこちらを向けない。
+    // 入って来る扉を正面から狙って立たせると、振り向く前に撃たれて終わる ──
+    // 難しいのではなく、何が起きたか分からないまま死ぬだけになる。
+    // 背を向けて立たせ、巡回で降りてくる形にすれば、
+    // 「近づいてくる脅威」として見えるので、同じ敵が同じ場所にいても意味が変わる
+    { x: 180, y: 120, type: 'pistol', angle: -90, outfit: 'coat', patrol: [[180, 120], [180, 300]] },
     { x: 400, y: 420, type: 'melee', angle: 180, outfit: 'coat' },
     { x: 700, y: 420, type: 'shotgun', angle: 180, outfit: 'coat' },
     { x: 560, y: 180, type: 'smg', angle: 90, outfit: 'coat' },
     { x: 560, y: 480, type: 'pistol', angle: -90, outfit: 'coat' },
     { x: 960, y: 300, type: 'rifle', angle: 180, outfit: 'coat' },
-    { x: 1120, y: 280, type: 'pistol', angle: 180, outfit: 'coat' },
+    { x: 1120, y: 280, type: 'smg', angle: 180, outfit: 'coat' },
     { x: 1020, y: 720, type: 'heavy', angle: 180, outfit: 'coat' },
   ],
   pickups: [
@@ -178,12 +183,12 @@ const a3: LevelData = {
   ],
   enemies: [
     { x: 200, y: 300, type: 'smg', angle: 90, outfit: 'coat' },
-    { x: 500, y: 240, type: 'pistol', angle: 180, outfit: 'coat' },
+    { x: 500, y: 240, type: 'shotgun', angle: 180, outfit: 'coat' },
     { x: 380, y: 300, type: 'melee', angle: 180, outfit: 'coat' },
     { x: 500, y: 520, type: 'shotgun', angle: 180, outfit: 'coat' },
     { x: 620, y: 520, type: 'heavy', angle: 180, outfit: 'coat' },
     { x: 800, y: 300, type: 'rifle', angle: 180, outfit: 'coat' },
-    { x: 1000, y: 620, type: 'pistol', angle: 180, outfit: 'coat' },
+    { x: 1000, y: 620, type: 'smg', angle: 180, outfit: 'coat' },
     { x: 800, y: 620, type: 'smg', angle: 180, outfit: 'coat' },
   ],
   pickups: [
